@@ -11,6 +11,9 @@
 // SavageWindRecomp's runtime/ui/menu.mm (https://github.com/Revivedx/SavageWindRecomp @
 // 575ad88e02f9a89a9a885d90039d48af33c982f4, MIT, Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors,
 // Copyright (c) 2026 Peiikai); the pages are rows of option_rows.cpp.
+//
+// FE3H: the look is that of the Dolphin Blue - Recomp menus (ui/vnba_theme.h): a deep blue panel over the darkened game,
+// the title in Orbitron with a glow, Rajdhani text, gold tabs with an aqua-to-gold underline and key chips in the footer.
 #include <atomic>
 #include <math.h>
 #include <stdio.h>
@@ -22,6 +25,7 @@
 #include "backends/imgui_impl_vulkan.h"
 #include "ui/binds_page.h"
 #include "ui/option_rows.h"
+#include "ui/vnba_theme.h"
 
 extern "C" {
 #include "cfg.h"
@@ -50,6 +54,17 @@ extern const char rt_port_version[];
 #pragma clang diagnostic ignored "-Wc23-extensions"   // #embed in C++
 static const unsigned char roboto_ttf[] = {
 #embed "fonts/Roboto-Medium.ttf"
+};
+// The Dolphin Blue - Recomp menu fonts (SIL Open Font License 1.1, ui/fonts/OFL-*.txt): Orbitron Regular for titles,
+// Rajdhani SemiBold and Bold (subset to Latin) for text. Roboto fills in Cyrillic and the punctuation they lack.
+static const unsigned char orbitron_ttf[] = {
+#embed "fonts/Orbitron-Regular.ttf"
+};
+static const unsigned char rajdhani_ttf[] = {
+#embed "fonts/Rajdhani-SemiBold.ttf"
+};
+static const unsigned char rajdhani_bold_ttf[] = {
+#embed "fonts/Rajdhani-Bold.ttf"
 };
 #pragma clang diagnostic pop
 
@@ -183,27 +198,39 @@ static float menu_scale(uint32_t h) {
     return ((float)h >= least ? (float)h : least) / 1080.0f;
 }
 
-// SavageWindRecomp's colours: dark green panels, gold accents.
+// Dolphin Blue - Recomp's colours (ui/vnba_theme.h): deep blue, aqua lines, gold for what is selected.
 static void style_init(ImGuiStyle &s) {
+    using namespace vnba;
     ImGui::StyleColorsDark(&s);
-    s.WindowRounding = 14; s.FrameRounding = 8; s.GrabRounding = 8; s.TabRounding = 8; s.ChildRounding = 10;
-    s.WindowPadding = ImVec2(28, 22); s.FramePadding = ImVec2(14, 8); s.ItemSpacing = ImVec2(14, 12);
-    s.WindowBorderSize = 0; s.ScrollbarSize = 18;
+    s.WindowRounding = 16; s.FrameRounding = 10; s.GrabRounding = 10; s.TabRounding = 10; s.ChildRounding = 10;
+    s.PopupRounding = 14;
+    s.WindowPadding = ImVec2(40, 30); s.FramePadding = ImVec2(18, 9); s.ItemSpacing = ImVec2(14, 12);
+    s.WindowBorderSize = 0; s.PopupBorderSize = 1.5f; s.FrameBorderSize = 1.5f; s.ScrollbarSize = 14;
+    s.TabBarBorderSize = 0; s.TabBarOverlineSize = 0;
     ImVec4 *c = s.Colors;
-    ImVec4 gold(0.93f, 0.76f, 0.33f, 1), green(0.15f, 0.36f, 0.25f, 1);
-    c[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.09f, 0.08f, 0.94f);
+    c[ImGuiCol_WindowBg] = vec(kPanelBot, 0.86f);   // the performance panel; the menu draws its own panel
+    c[ImGuiCol_PopupBg] = vec(kPanelTop, 0.97f);
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.45f);
+    c[ImGuiCol_Border] = vec(kHolo, 0.45f);
     c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_Text] = ImVec4(0.96f, 0.94f, 0.88f, 1);
-    c[ImGuiCol_TextDisabled] = ImVec4(0.62f, 0.64f, 0.58f, 1);
-    c[ImGuiCol_Button] = ImVec4(0.14f, 0.22f, 0.18f, 1);
-    c[ImGuiCol_ButtonHovered] = green;
-    c[ImGuiCol_ButtonActive] = ImVec4(0.21f, 0.50f, 0.34f, 1);
-    c[ImGuiCol_Tab] = ImVec4(0.12f, 0.18f, 0.15f, 1);
-    c[ImGuiCol_TabHovered] = green;
-    c[ImGuiCol_TabSelected] = ImVec4(0.21f, 0.44f, 0.31f, 1);
-    c[ImGuiCol_TabSelectedOverline] = gold;
-    c[ImGuiCol_NavCursor] = gold;
-    c[ImGuiCol_Separator] = ImVec4(0.30f, 0.36f, 0.30f, 1);
+    c[ImGuiCol_Text] = vec(kText);
+    c[ImGuiCol_TextDisabled] = vec(kDim);
+    c[ImGuiCol_Button] = vec(kFrame);
+    c[ImGuiCol_ButtonHovered] = ImVec4(40 / 255.f, 66 / 255.f, 110 / 255.f, 1);
+    c[ImGuiCol_ButtonActive] = vec(kAccent, 0.6f);
+    c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TabHovered] = vec(kHolo, 0.12f);
+    c[ImGuiCol_TabSelected] = ImVec4(40 / 255.f, 66 / 255.f, 110 / 255.f, 0.55f);
+    c[ImGuiCol_TabSelectedOverline] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TabDimmed] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TabDimmedSelected] = c[ImGuiCol_TabSelected];
+    c[ImGuiCol_NavCursor] = vec(kGold);
+    c[ImGuiCol_Separator] = vec(kHolo, 0.25f);
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab] = vec(kHolo, 0.25f);
+    c[ImGuiCol_ScrollbarGrabHovered] = vec(kHolo, 0.45f);
+    c[ImGuiCol_ScrollbarGrabActive] = vec(kGold, 0.8f);
+    c[ImGuiCol_PlotLines] = vec(kHolo);
 }
 
 static void make_context(void) {
@@ -254,9 +281,11 @@ static int vk_up(const MenuTarget *t) {
     return 1;
 }
 
-// Roboto Medium (Latin, Cyrillic, dashes and quotes) at 26 px per 1080 lines, with the glyphs of the Japanese, Korean
-// and Chinese language names merged in from a system font when there is one (each language is named in its own script).
-// Made again when the window height changes; the old texture goes after the queue is idle (CreateFontsTexture).
+// Three faces at a size per 1080 lines: Rajdhani SemiBold (text, 30 px), Rajdhani Bold (labels, 30 px) and Orbitron
+// (titles, 52 px), each with Roboto Medium merged in for the Cyrillic, dashes and quotes they lack. The two text faces
+// also get the glyphs of the Japanese, Korean and Chinese language names from a system font when there is one (each
+// language is named in its own script). Made again when the window height changes; the old texture goes after the
+// queue is idle (CreateFontsTexture).
 static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x0400, 0x052F, 0x2010, 0x2027, 0};
 static const struct { const char *lang; UiTextId name; } kCjk[] = {
     {"ja", UI_MENU_LANGNAME_JA}, {"ko", UI_MENU_LANGNAME_KO}, {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS},
@@ -267,32 +296,41 @@ static int fonts_up(float scale) {
     enum { N = sizeof kCjk / sizeof *kCjk };
     ImFontAtlas *fa = ImGui::GetIO().Fonts;
     fa->Clear();
-    ImFontConfig fc;
-    fc.FontDataOwnedByAtlas = false;
-    fa->AddFontFromMemoryTTF((void *)roboto_ttf, (int)sizeof roboto_ttf, 26.0f * scale, &fc, kRanges);
     uint8_t *data[N] = {};
+    uint64_t sizes[N] = {};
     ImVector<ImWchar> ranges[N];
     int merged = 0;
     for (int i = 0; i < N; i++) {
         char path[512];
-        uint64_t size = 0;
-        if (!plat_font_path(kCjk[i].lang, path, sizeof path) || !(data[i] = plat_file_read(path, &size))) continue;
+        if (!plat_font_path(kCjk[i].lang, path, sizeof path) || !(data[i] = plat_file_read(path, &sizes[i]))) continue;
         merged++;
         ImFontGlyphRangesBuilder b;
         b.AddText(ui_text_in("en", kCjk[i].name));
         b.BuildRanges(&ranges[i]);
+    }
+    // one face: its own glyphs first (a merged font adds only the glyphs still missing), then Roboto, then the CJK names
+    auto face = [&](const unsigned char *ttf, int n, float px, bool cjk) {
+        ImFontConfig fc;
+        fc.FontDataOwnedByAtlas = false;
+        ImFont *f = fa->AddFontFromMemoryTTF((void *)ttf, n, px, &fc, kRanges);
         ImFontConfig mc;
         mc.MergeMode = true;
         mc.FontDataOwnedByAtlas = false;
-        fa->AddFontFromMemoryTTF(data[i], (int)size, 26.0f * scale, &mc, ranges[i].Data);
-    }
+        fa->AddFontFromMemoryTTF((void *)roboto_ttf, (int)sizeof roboto_ttf, px * 0.9f, &mc, kRanges);
+        for (int i = 0; cjk && i < N; i++)
+            if (data[i]) fa->AddFontFromMemoryTTF(data[i], (int)sizes[i], px, &mc, ranges[i].Data);
+        return f;
+    };
+    vnba::font_body = face(rajdhani_ttf, (int)sizeof rajdhani_ttf, 30.0f * scale, true);   // Fonts[0], the default
+    vnba::font_bold = face(rajdhani_bold_ttf, (int)sizeof rajdhani_bold_ttf, 30.0f * scale, true);
+    vnba::font_title = face(orbitron_ttf, (int)sizeof orbitron_ttf, 52.0f * scale, false);
     vk_queue_lock();   // the upload submits on the queue and waits for it
     int ok = ImGui_ImplVulkan_CreateFontsTexture();
     vk_queue_unlock();
     fa->ClearInputData();   // the glyphs are in the texture: the font files and the pixels are not needed again
     fa->ClearTexData();
     for (uint8_t *d : data) free(d);
-    rt_log("menu: font atlas at %.1f px, language names from %d of %d system fonts", 26.0f * scale, merged, (int)N);
+    rt_log("menu: font atlas at %.1f px, language names from %d of %d system fonts", 30.0f * scale, merged, (int)N);
     g_font_scale = ok ? scale : 0;
     return ok;
 }
@@ -767,22 +805,39 @@ static int g_tab;               // the tab shown
 static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
 
-// ---- the window: title, tabs (L / R or Q / E switch), the page, and the bottom row with "Continue" and "Quit game".
-// B on the gamepad and Esc close it.
+// ---- the window: title, tabs (L / R or Q / E switch them), the page, and the bottom row with the key chips, "Continue"
+// and "Quit game". B on the gamepad and Esc close it. Drawn as Dolphin Blue - Recomp's pages (vnba_menu.cpp drawPages):
+// the panel, the glowing title with the program's name on the right, gold tabs with the underline, the chips below.
 static void layout_menu(uint32_t w, uint32_t h, float scale) {
-    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 120));
-    float ww = fminf(w * 0.88f, 1400 * scale), wh = fminf(h * 0.86f, 820 * scale);
+    using namespace vnba;
+    backdrop(ImGui::GetBackgroundDrawList(), ImVec2((float)w, (float)h));
+    float ww = fminf(w * 0.9f, 1560 * scale), wh = fminf(h * 0.9f, 920 * scale);
     ImGui::SetNextWindowPos(ImVec2(w * 0.5f, h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ww, wh), ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));   // the panel below is the background
     ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                         ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1), "%s", menu_text(UI_MENU_TITLE));
-    // the port version and the game update, right-aligned on the title line: what a bug report needs first
-    char game[16], version[96];
+    ImGui::PopStyleColor();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const ImGuiStyle &st = ImGui::GetStyle();
+    ImVec2 wp = ImGui::GetWindowPos(), cp = ImGui::GetCursorScreenPos();
+    panel(dl, wp, ImVec2(ww, wh));
+
+    // title, and on the right the program's name over the port version and the game update (what a bug report needs)
+    char up[128], game[16], version[96];
+    float ts = 34 * S;
+    glow_text(dl, font_title, ts, cp, upper(menu_text(UI_MENU_TITLE), up, sizeof up), rgba(kGold), rgba(kAccent, 0.10f),
+              3 * S);
     snprintf(game, sizeof game, "%d.%d.%d", rt_game_version / 100, rt_game_version / 10 % 10, rt_game_version % 10);
     snprintf(version, sizeof version, menu_text(UI_MENU_VERSION), rt_port_version, game);
-    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize(version).x);
-    ImGui::TextDisabled("%s", version);
+    float right = wp.x + ww - st.WindowPadding.x, ns = 15 * S, vs = ImGui::GetFontSize() * 0.8f;
+    const char *name = "FIRE EMBLEM  \xC2\xB7  THREE HOUSES";
+    text_tracked(dl, font_bold, ns, ImVec2(right - text_tracked_w(font_bold, ns, name, 3 * S), cp.y + 2 * S), name,
+                 rgba(kHolo, 0.8f), 3 * S);
+    dl->AddText(font_body, vs,
+                ImVec2(right - font_body->CalcTextSizeA(vs, FLT_MAX, 0, version).x, cp.y + 2 * S + ns * 1.3f),
+                rgba(kDim), version);
+    ImGui::Dummy(ImVec2(ww - st.WindowPadding.x * 2, ts * 1.2f));
 
     int step = g_modal || binds_modal()                                                                  ? 0
              : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
@@ -791,13 +846,25 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     if (step) g_tab_request = (g_tab + step + TAB_COUNT) % TAB_COUNT;
     if (g_tab_request >= 0) g_focus_page = g_tab_request;   // the new page's first row takes the cursor
 
-    const ImGuiStyle &st = ImGui::GetStyle();
     float bottom = ImGui::GetFrameHeight() + st.ItemSpacing.y * 2;
-    if (ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_NoTabListScrollingButtons)) {
+    float u = S * 0.7f;   // the original's tab sizes, a little smaller: this menu has six tabs
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(18 * u, 8 * u));
+    bool bar = ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_NoTabListScrollingButtons);
+    ImGui::PopStyleVar();
+    if (bar) {
         for (int k = 0; k < TAB_COUNT; k++) {
-            char label[128];
-            snprintf(label, sizeof label, "  %s  ###tab%d", menu_text(kTabNames[k]), k);   // the id stays per language
-            if (!ImGui::BeginTabItem(label, nullptr, g_tab_request == k ? ImGuiTabItemFlags_SetSelected : 0)) continue;
+            char label[160], name_up[128];
+            snprintf(label, sizeof label, "%s###tab%d", upper(menu_text(kTabNames[k]), name_up, sizeof name_up), k);
+            bool sel = g_tab_request >= 0 ? g_tab_request == k : g_tab == k;
+            ImGui::PushFont(font_bold);
+            ImGui::PushStyleColor(ImGuiCol_Text, sel ? vec(kGold) : vec(kDim));
+            bool open = ImGui::BeginTabItem(label, nullptr, g_tab_request == k ? ImGuiTabItemFlags_SetSelected : 0);
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+            if (!open) continue;
+            ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();   // the selected tab's underline
+            rrect_h(dl, ImVec2(a.x + 10 * u, b.y - 3 * u), ImVec2(b.x - 10 * u, b.y), 1.5f * u, rgba(kAccent), rgba(kGold));
+            dl->AddLine(ImVec2(wp.x + st.WindowPadding.x, b.y + 2 * u), ImVec2(right, b.y + 2 * u), rgba(kHolo, 0.25f));
             g_tab = k;
             if (g_focus_page == k) {
                 opt_focus_first();
@@ -822,19 +889,30 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
         ImGui::EndTabBar();
     }
 
-    // bottom row: the save status on the left, the two buttons on the right
+    // bottom row: the key chips and the save status on the left, the two buttons on the right
     ImGui::Spacing();
     float y = ImGui::GetCursorPosY();
-    if (!cfg_last_save_ok()) {   // stays until a save succeeds; the settings hold for the session
-        ImGui::SetCursorPosY(y + st.FramePadding.y);
-        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", menu_text(UI_MENU_SAVE_FAILED));
-    }
+    ImVec2 bp = ImGui::GetCursorScreenPos();
+    dl->AddLine(ImVec2(bp.x, bp.y - st.ItemSpacing.y * 0.5f), ImVec2(right, bp.y - st.ItemSpacing.y * 0.5f),
+                rgba(kHolo, 0.18f));
+    bool pad = (ImGui::GetIO().BackendFlags & ImGuiBackendFlags_HasGamepad) != 0;
+    float fs = ImGui::GetFontSize() * 0.82f, x = bp.x, cy = bp.y + (ImGui::GetFrameHeight() - fs * 1.34f) * 0.5f;
+    x += chip(dl, ImVec2(x, cy), fs, pad ? "A" : "Enter", menu_text(UI_MENU_HINT_OK));
+    x += chip(dl, ImVec2(x, cy), fs, pad ? "B" : "Esc", menu_text(UI_MENU_HINT_BACK));
+    x += chip(dl, ImVec2(x, cy), fs, pad ? "L / R" : "Q / E", menu_text(UI_MENU_HINT_TAB));
+    x += chip(dl, ImVec2(x, cy), fs, "<>", menu_text(UI_MENU_HINT_CHANGE));
+    if (!cfg_last_save_ok())   // stays until a save succeeds; the settings hold for the session
+        dl->AddText(font_body, fs, ImVec2(x, cy + fs * 0.17f), rgba(kWarn), menu_text(UI_MENU_SAVE_FAILED));
     const char *cont = menu_text(UI_MENU_CONTINUE), *quit = menu_text(UI_MENU_QUIT);
+    ImGui::PushFont(font_bold);
     float bw = fmaxf(ImGui::CalcTextSize(cont).x, ImGui::CalcTextSize(quit).x) + st.FramePadding.x * 4;
     ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - st.WindowPadding.x - bw * 2 - st.ItemSpacing.x, y));
+    ImGui::PushStyleColor(ImGuiCol_Border, vec(kHolo, 0.7f));
     if (ImGui::Button(cont, ImVec2(bw, 0))) set_open(0);
     ImGui::SameLine();
     if (ImGui::Button(quit, ImVec2(bw, 0))) gfx_window_request_close();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
     bool was_modal = g_modal || binds_modal();
     if (g_tab != TAB_ADVANCED) g_modal = false;
     if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
@@ -1120,6 +1198,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         set_open(0);
         return 0;
     }
+    vnba::S = scale * 1.5f;   // the look's layout unit: the original's sizes are for 720 lines
     if (g_style_scale != scale) {
         ImGui::GetStyle() = g_base_style;
         ImGui::GetStyle().ScaleAllSizes(scale);

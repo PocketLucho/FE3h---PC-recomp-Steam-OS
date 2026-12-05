@@ -22,7 +22,8 @@ typedef enum {
     UI_MENU_AFTER_RESTART,    // note on a setting that is read at start
     UI_MENU_SET_BY_ENV,       // note on a setting an environment variable fixes
     UI_MENU_SAVE_FAILED,
-    UI_MENU_VERSION,          // "TotK Recomp %s, game %s": the port version and the game update, beside the title
+    UI_MENU_VERSION,          // "FE3H Recomp %s, game %s": the port version and the game update, beside the title
+    UI_MENU_HINT_OK, UI_MENU_HINT_BACK, UI_MENU_HINT_TAB, UI_MENU_HINT_CHANGE,   // the key chips under the page
 
     // Screen
     UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC,
