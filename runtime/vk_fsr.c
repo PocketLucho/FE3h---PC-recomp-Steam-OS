@@ -1,5 +1,5 @@
 // From totk-pc-recomp runtime/vk_fsr.c @ c944f9f94520874f2a669add30dd08d29ee9f7b5 (MIT, Copyright (c) 2026 Valiantsin Dzerakh), copied with totk renamed to fe3h only.
-// AMD FidelityFX Super Resolution 1 on the present path (gfx_window.c present_image): when the window is larger than
+// AMD FidelityFX Super Resolution 1 on the present path (gfx_present.c present_image): when the window is larger than
 // the game's output, EASU scales the game's crop rectangle to the swapchain size and RCAS sharpens it, in place of the
 // bilinear vkCmdBlitImage. FE3H_UPSCALER=fsr|bilinear picks it, FE3H_SHARPNESS (0..100, 0 = no RCAS pass) sets RCAS;
 // both apply at the next frame.

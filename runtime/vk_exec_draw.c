@@ -8,7 +8,7 @@
 //
 // Per command buffer the replay keeps transient memory (support buffers, copied uniform ranges, generated indices),
 // descriptor pools, image views and the storage-buffer ranges the GPU may write; all of it is freed, and the ranges are
-// reported with vk_guest_written, from one completion callback once the submission's fence is done (the write watch
+// reported with vk_gpu_written, from one completion callback once the submission's fence is done (the write watch
 // does not see GPU writes). Nothing here locks: it runs on the submitting thread under vk_sync_submit's lock.
 //
 // Provenance: the op semantics (bind ops, program and slot conventions, draw and dispatch flow, vertex streams with a
@@ -28,6 +28,7 @@
 #include "nvn_hmap.h"
 #include "vk.h"
 #include "vk_exec.h"
+#include "platform/platform.h"
 
 #define MAX_BINDINGS 128
 #define MAX_DESC 1024
@@ -42,7 +43,7 @@
 enum { W_PROGRAM, W_SHADER, W_PIPELINE, W_NO_VS, W_INDEX, W_UB, W_BIND, W_SSBO_ALIGN, W_SSBO_SLOT, W_RESTART, W_INDIRECT, W_COUNT };
 
 static void warn_once(int key, const char *fmt, ...) {
-    static volatile long seen[W_COUNT];
+    static volatile int32_t seen[W_COUNT];
     if (__atomic_exchange_n(&seen[key], 1, __ATOMIC_RELAXED)) return;
     char msg[256];
     va_list ap;
@@ -87,7 +88,7 @@ static uint64_t cur_fence;
 // allocation, a map and a paging-fence wait on the CPU), about ten of them per frame inside the replay.
 #define SPARE_POOLS 64
 #define SPARE_CHUNKS 16
-static SRWLOCK spare_lock = SRWLOCK_INIT;
+static PlatMutex spare_lock = PLAT_MUTEX_INIT;
 static VkDescriptorPool spare_pool[SPARE_POOLS];
 static Chunk spare_chunk[SPARE_CHUNKS];
 static int nspare_pool, nspare_chunk;
@@ -175,20 +176,20 @@ static uint64_t bind_gen = 1;            // bumped by every bind op that writes 
 static void cb_done(void *arg) {   // completion thread
     CbRes *r = arg;
     VkCtx *c = vk_ctx();
-    for (int i = 0; i < r->nwritten; i++) vk_guest_written(r->written[i].addr, r->written[i].size);
+    for (int i = 0; i < r->nwritten; i++) vk_gpu_written(r->written[i].addr, r->written[i].size);
     for (int i = 0; i < r->npools; i++) {
         vkResetDescriptorPool(c->device, r->pools[i], 0);
-        AcquireSRWLockExclusive(&spare_lock);
+        plat_mutex_lock(&spare_lock);
         int kept = nspare_pool < SPARE_POOLS;
         if (kept) spare_pool[nspare_pool++] = r->pools[i];
-        ReleaseSRWLockExclusive(&spare_lock);
+        plat_mutex_unlock(&spare_lock);
         if (!kept) vkDestroyDescriptorPool(c->device, r->pools[i], NULL);
     }
     for (int i = 0; i < r->nchunks; i++) {
-        AcquireSRWLockExclusive(&spare_lock);
+        plat_mutex_lock(&spare_lock);
         int kept = r->chunks[i].size == CHUNK_BYTES && nspare_chunk < SPARE_CHUNKS;
         if (kept) spare_chunk[nspare_chunk++] = r->chunks[i];
-        ReleaseSRWLockExclusive(&spare_lock);
+        plat_mutex_unlock(&spare_lock);
         if (!kept) vmaDestroyBuffer(c->vma, r->chunks[i].buf, r->chunks[i].alloc);
     }
     free(r->written), free(r->pools), free(r->chunks), free(r);
@@ -216,9 +217,9 @@ static uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *
         uint64_t n = size > CHUNK_BYTES ? size : CHUNK_BYTES;
         int reused = 0;
         if (n == CHUNK_BYTES) {
-            AcquireSRWLockExclusive(&spare_lock);
+            plat_mutex_lock(&spare_lock);
             if (nspare_chunk) *c = spare_chunk[--nspare_chunk], reused = 1;
-            ReleaseSRWLockExclusive(&spare_lock);
+            plat_mutex_unlock(&spare_lock);
         }
         if (reused) {
             c->used = 0;
@@ -253,6 +254,7 @@ static void note_written(VkExec *ex, uint64_t addr, uint64_t size) {
         if (r->written[i].addr == addr && r->written[i].size == size) return;
     if (r->nwritten == r->cwritten) r->written = grow(r->written, &r->cwritten, sizeof *r->written);
     r->written[r->nwritten++] = (Range){addr, size};
+    vk_mem_gpu_pending(addr, size);
 }
 
 // ---- stand-ins for what a binding names but the game did not bind (zeros, a 1x1 image, the default sampler)
@@ -1407,9 +1409,9 @@ static VkDescriptorSet alloc_set(VkExec *ex, VkDescriptorSetLayout layout) {
                                          .poolSizeCount = sizeof sizes / sizeof sizes[0], .pPoolSizes = sizes};
         if (r->npools == r->cpools) r->pools = grow(r->pools, &r->cpools, sizeof *r->pools);
         VkDescriptorPool pool = VK_NULL_HANDLE;
-        AcquireSRWLockExclusive(&spare_lock);
+        plat_mutex_lock(&spare_lock);
         if (nspare_pool) pool = spare_pool[--nspare_pool];
-        ReleaseSRWLockExclusive(&spare_lock);
+        plat_mutex_unlock(&spare_lock);
         if (!pool && vkCreateDescriptorPool(c->device, &pi, NULL, &pool) != VK_SUCCESS) rt_fatal("vk: descriptor pool failed");
         r->pools[r->npools++] = pool;
     }
@@ -2367,7 +2369,7 @@ static void bind_handles(const VkExec *ex, uint64_t *dst, int cap, const p_bind_
 // recording made before may still name it (they are small and few).
 #define COMBO_N 1024
 static struct Combo { const prog_t *src[6]; uint64_t src_serial[6]; prog_t *prog; } combos[COMBO_N];
-static SRWLOCK combo_lock = SRWLOCK_INIT;
+static PlatMutex combo_lock = PLAT_MUTEX_INIT;
 
 // The shader data entry of p for NVN stage st, from its control block's stage word (find_stage_scan).
 static const NVNshaderData *stage_entry(const prog_t *p, int st) {
@@ -2393,7 +2395,7 @@ static const prog_t *combined_program(const prog_t *const sp[6]) {
     uint64_t h = 0;
     for (int st = 0; st < 6; st++) h = (h ^ (uintptr_t)sp[st] ^ (sp[st] ? sp[st]->serial << 1 : 0)) * 0x9E3779B97F4A7C15ull;
     struct Combo *e = &combos[h >> 54];
-    AcquireSRWLockExclusive(&combo_lock);
+    plat_mutex_lock(&combo_lock);
     int hit = e->prog != NULL;
     for (int st = 0; hit && st < 6; st++)
         hit = e->src[st] == sp[st] && e->src_serial[st] == (sp[st] ? sp[st]->serial : 0);
@@ -2410,7 +2412,7 @@ static const prog_t *combined_program(const prog_t *const sp[6]) {
         for (int st = 0; st < 6; st++) e->src[st] = sp[st], e->src_serial[st] = sp[st] ? sp[st]->serial : 0;
     }
     const prog_t *r = e->prog;
-    ReleaseSRWLockExclusive(&combo_lock);
+    plat_mutex_unlock(&combo_lock);
     return r;
 }
 

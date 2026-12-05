@@ -15,7 +15,7 @@
 #define HOST_READY_COUNTER (RT_PATCH_PAGE + 0xff0)
 
 static void host_ready_counter(Cpu *c) {
-    static volatile long n;
+    static volatile int32_t n;
     static uint32_t last_counter;
     uint64_t obj = c->x[0], inner = LD64(obj + 0x10);
     uint32_t counter = LD32(inner + 0x48);
@@ -23,7 +23,7 @@ static void host_ready_counter(Cpu *c) {
     c->x[8] = inner;    // as main+0x98f450 leaves it
     c->x[0] = counter;
     long k = __atomic_add_fetch(&n, 1, __ATOMIC_RELAXED);
-    static volatile long not_ready;
+    static volatile int32_t not_ready;
     if (counter < want) {
         long m = __atomic_add_fetch(&not_ready, 1, __ATOMIC_RELAXED);
         if (m <= 30 || m % 500 == 0)

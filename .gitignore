@@ -34,6 +34,9 @@ __pycache__/
 *.o
 *.lib
 *.a
+*.so
+*.so.*
+*.AppImage
 
 # Coding-agent local setup and notes
 /.claude/

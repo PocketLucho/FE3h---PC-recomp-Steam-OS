@@ -16,19 +16,26 @@ Release (docs/installer.md "Release layout"), root = the unpacked folder:
     VERSION                 the release version, one line
     temp/                   the default temp folder (created)
 
+Linux release (the AppImage's folder, docs/installer.md "Linux release"): python/bin/python3 (python-build-standalone,
+with tkinter), llvm/ with clang, lld and llvm-ar plus llvm/sysroot (the glibc headers and libraries the game links
+against), runtime/deps/ with include/ and the static Opus, libvpx and zstd, bin/ without .exe and with libSDL3.so.0.
+
 Dev mode, root = a repository checkout (no python/python.exe): build/py314-embed/py/python.exe (the embeddable
 Python the release ships, with the same packages), else this Python; toolchain/llvm-mingw-*/ and toolchain/deps-mingw;
 runtime/ as the sources with build/install-rtlib/libfe3hrt.a (tools/build_game.py --make-runtime-lib --out
 build/install-rtlib); MSYS2 UCRT64 ninja.exe; toolchain/hactool; build/xlate/fe3h_xlate.exe; the shader list from
-refs/MacNativeGames; build/install-temp. The version is VERSION with -dev and the commit: 0.1.0-dev+973c626.
+refs/MacNativeGames; build/install-temp. The version is VERSION with -dev and the commit: 0.1.0-dev+973c626. On Linux,
+dev mode takes clang, lld and ninja from PATH and the system's libraries (no deps folder, no SDL3 copy).
 """
 import os
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-EXE = '.exe' if os.name == 'nt' else ''
+WIN = os.name == 'nt'
+EXE = '.exe' if WIN else ''
 UCRT = Path(r'C:\msys64\ucrt64\bin')
 # Updates the installer builds; the check identifies the player's by hash. 1.2.0 is the target and the tested one;
 # 1.1.1 still installs from its tables (only main differs) but is no longer tested.
@@ -50,8 +57,8 @@ class Layout:
     python: Path          # runs the tools
     tools: Path
     recomp: Path
-    llvm: Path            # llvm-mingw tree
-    deps: Path            # include/ and lib/ for the link
+    llvm: Path            # llvm-mingw tree; on Linux the tree with bin/clang (a release's, or the system's /usr)
+    deps: Path | None     # include/ and lib/ for the link; None: the system's (Linux dev mode)
     runtime: Path         # runtime headers and install-side sources
     runtime_lib: Path     # libfe3hrt.a
     ninja: Path
@@ -60,6 +67,7 @@ class Layout:
     dlls: tuple = field(default_factory=tuple)
     ini_example: Path | None = None
     temp: Path | None = None
+    sysroot: Path | None = None       # Linux release: what the game links against, instead of the host's
 
     @property
     def clang(self):
@@ -78,14 +86,20 @@ class Layout:
         need = [self.python, self.tools / 'extract.py', self.tools / 'extract_exefs.py', self.tools / 'extract_romfs.py',
                 self.tools / 'build_game.py', self.recomp / 'gen.py',
                 self.clang,
-                self.deps / 'include', self.deps / 'lib', self.runtime, self.runtime_lib, self.ninja, self.hactool,
-                self.xlate, *self.dlls, *(f(v) for v in SUPPORTED for f in (self.patches, self.expected)),
-                self.expected('1.0.0')]
+                *((self.deps / 'include', self.deps / 'lib') if self.deps else ()), self.runtime, self.runtime_lib,
+                self.ninja, self.hactool, self.xlate, *self.dlls,
+                *(f(v) for v in SUPPORTED for f in (self.patches, self.expected)), self.expected('1.0.0')]
+        if self.sysroot:
+            need.append(self.sysroot)
         return [str(p) for p in need if not p.exists()]
 
 
+def release_python(root):
+    return root / 'python' / ('python.exe' if WIN else 'bin/python3')
+
+
 def is_release(root):
-    return (root / 'python' / ('python' + EXE)).is_file()
+    return release_python(root).is_file()
 
 
 def release_layout(root):
@@ -93,17 +107,23 @@ def release_layout(root):
     return Layout(
         root=root, dev=False,
         release=version.read_text(encoding='utf-8').strip() if version.is_file() else 'unknown',
-        python=root / 'python' / ('python' + EXE),
+        python=release_python(root),
         tools=root / 'tools', recomp=root / 'recomp',
         llvm=root / 'llvm', deps=root / 'runtime' / 'deps', runtime=root / 'runtime',
         runtime_lib=root / 'runtime' / 'libfe3hrt.a',
         ninja=root / 'bin' / ('ninja' + EXE), hactool=root / 'bin' / ('hactool' + EXE),
         xlate=root / 'bin' / ('fe3h_xlate' + EXE),
-        dlls=(root / 'bin' / 'SDL3.dll', root / 'bin' / 'libopus-0.dll'),
-        ini_example=root / 'fe3h.ini.example', temp=root / 'temp')
+        dlls=(root / 'bin' / 'SDL3.dll', root / 'bin' / 'libopus-0.dll') if WIN else (root / 'bin' / 'libSDL3.so.0',),
+        ini_example=root / 'fe3h.ini.example',
+        # Linux: None, the install folder's .setup-temp (installer/cli.py): the AppImage is mounted read-only, and on
+        # a Steam Deck /home is often too full for the generated C while the install folder is on the SD card
+        temp=root / 'temp' if WIN else None,
+        sysroot=None if WIN else root / 'llvm' / 'sysroot')
 
 
 def dev_layout(root):
+    if not WIN:
+        return dev_layout_posix(root)
     commit = subprocess.run(['git', '-C', str(root), 'rev-parse', '--short', 'HEAD'], capture_output=True,
                             text=True).stdout.strip()
     embed = root / 'build' / 'py314-embed' / 'py' / ('python' + EXE)
@@ -127,6 +147,25 @@ def dev_layout(root):
         xlate=root / 'build' / 'xlate' / ('fe3h_xlate' + EXE),
         dlls=tuple(deps / 'bin' / n for n in ('SDL3.dll', 'libopus-0.dll', 'libiconv-2.dll') if (deps / 'bin' / n).is_file())
         if deps == UCRT.parent else tuple(sorted((deps / 'bin').glob('*.dll'))),
+        ini_example=root / 'fe3h.ini.example', temp=root / 'build' / 'install-temp')
+
+
+def dev_commit(root):
+    return subprocess.run(['git', '-C', str(root), 'rev-parse', '--short', 'HEAD'], capture_output=True,
+                          text=True).stdout.strip()
+
+
+def dev_layout_posix(root):
+    clang, ninja = shutil.which('clang'), shutil.which('ninja')
+    version_file = root / 'VERSION'
+    semver = version_file.read_text(encoding='utf-8').strip() if version_file.is_file() else '0.0.0'
+    return Layout(
+        root=root, dev=True, release=f'{semver}-dev+{dev_commit(root) or "unknown"}',
+        python=Path(sys.executable), tools=root / 'tools', recomp=root / 'recomp',
+        llvm=Path(clang).parent.parent if clang else root / 'toolchain' / 'clang-missing', deps=None,
+        runtime=root / 'runtime', runtime_lib=root / 'build' / 'install-rtlib' / 'libfe3hrt.a',
+        ninja=Path(ninja) if ninja else root / 'toolchain' / 'ninja-missing',
+        hactool=root / 'toolchain' / 'hactool' / 'hactool', xlate=root / 'build' / 'xlate' / 'fe3h_xlate',
         ini_example=root / 'fe3h.ini.example', temp=root / 'build' / 'install-temp')
 
 
