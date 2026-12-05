@@ -96,8 +96,8 @@ LLVM_SKIP_DIRS = {'aarch64-w64-mingw32', 'armv7-w64-mingw32', 'i686-w64-mingw32'
 LLVM_SKIP_SUFFIXES = {'.idl', '.tlb'}
 
 # tools/ files the installer steps run (and what they import), copied from the repo.
-TOOLS_FILES = ['build_game.py', 'build_shaders.py', 'check_content.py', 'extract.py', 'extract_exefs.py',
-               'extract_romfs.py', 'hostmem.py', 'romfs_index.py']   # hostmem: gen.py sizes its workers by free RAM
+TOOLS_FILES = ['bktr_merge.py', 'build_game.py', 'build_shaders.py', 'check_content.py', 'extract.py', 'extract_aoc.py',
+               'extract_exefs.py', 'extract_romfs.py', 'hostmem.py', 'romfs_index.py']   # hostmem: gen.py sizes its workers by free RAM
 TOOLS_DIRS = ['data']   # data/: expected hashes
 RUNTIME_SUFFIXES = {'.h', '.inc', '.ico'}   # .ico: the installer window icon
 
