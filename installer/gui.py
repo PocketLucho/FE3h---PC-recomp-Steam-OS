@@ -7,12 +7,15 @@ this file only draws. The window text is in installer/text/<en|ru>.json under "u
 
     --selftest [--shots DIR]   build every screen in both languages and close by itself (PNG per screen with --shots)
     --lang en|ru               window language (default: the Windows display language)
+    --dest DIR                 the install folder, filled in (FE3H: the updater and the game open it this way)
+    --check-updates            look for a newer setup as soon as the window shows (FE3H, installer/update.py)
 """
 import argparse
 import json
 import os
 import subprocess
 import sys
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -23,6 +26,7 @@ except ImportError:
     ImageGrab = None
 
 from . import ini
+from . import update as updates
 from . import layout as layouts
 from .guilogic import (DONE, FAILED, PENDING, RUNNING, SKIPPED, UI_LANGUAGES, Catalog, Form, Model, Process,
                        amount, default_game_language, describe_event, parse_line, windows_ui_language)
@@ -179,6 +183,8 @@ class App:
         bar.pack(side='bottom', fill='x', pady=(12, 0))
         self.start_button = self.button(bar, 'ui.start', self.start)
         self.start_button.pack(side='right')
+        self.update_button = self.button(bar, 'ui.check_updates', self.check_updates)   # FE3H
+        self.update_button.pack(side='left')
         self.form_intro = self.label(f, 'ui.intro', wraplength=620, justify='left')
         self.form_intro.pack(anchor='w', pady=(0, 8))
         self.notice(f).pack(fill='x', pady=(0, 10))
@@ -459,6 +465,80 @@ class App:
             return
         self.root.destroy()
 
+    # ---- updates (FE3H): installer/update.py, off the window's thread -------------------------------------------------
+
+    def in_background(self, work, done):
+        """work() on a thread; done(result, error) back on the window's thread."""
+        box = {}
+
+        def run():
+            try:
+                box['result'] = work()
+            except Exception as e:   # no network, GitHub refused, a bad package: shown to the player
+                box['error'] = e
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+
+        def poll():
+            if t.is_alive():
+                self.root.after(POLL_MS, poll)
+            else:
+                done(box.get('result'), box.get('error'))
+        poll()
+
+    def check_updates(self):
+        self.update_button.state(['disabled'])
+        self.update_hint.configure(text=self.cat('ui.update_checking'))
+
+        def done(info, error):
+            self.update_button.state(['!disabled'])
+            self.refresh_form()
+            title = self.cat('ui.check_updates')
+            if error is not None:
+                messagebox.showerror(title, self.cat('ui.update_failed', detail=str(error)))
+            elif info is None:
+                messagebox.showinfo(title, self.cat('ui.update_no_release'))
+            elif not updates.is_newer(info['version'], self.layout.release):
+                messagebox.showinfo(title, self.cat('ui.update_none', version=self.layout.release))
+            elif not info['asset']:
+                messagebox.showinfo(title, self.cat('ui.update_no_package', version=info['version']))
+            elif messagebox.askyesno(title, self.cat('ui.update_available', version=info['version'],
+                                                     current=self.layout.release)):
+                self.apply_update(info)
+        self.in_background(updates.latest, done)
+
+    def apply_update(self, info):
+        self.update_button.state(['disabled'])
+        self.start_button.state(['disabled'])
+        progress = {'done': 0, 'total': 0}
+
+        def show():
+            if progress.get('finished'):
+                return
+            self.update_hint.configure(text=self.cat('ui.update_downloading', version=info['version']) + '  ' +
+                                       amount(self.cat, progress['done'], progress['total'], 'bytes'))
+            self.root.after(250, show)
+
+        def work():
+            pkg = updates.download(info['asset'], Path(self.layout.root).parent,
+                                   lambda d, t: progress.update(done=d, total=t))
+            return updates.unpack(pkg, info['version'], self.layout.root)
+
+        def done(result, error):
+            progress['finished'] = True
+            self.update_button.state(['!disabled'])
+            self.start_button.state(['!disabled'])
+            self.refresh_form()
+            if error is not None:
+                messagebox.showerror(self.cat('ui.check_updates'), self.cat('ui.update_failed', detail=str(error)))
+                return
+            cmd, cwd = result
+            updates.launch(cmd, cwd, self.vars['dest'].get().strip() or None)
+            self.root.destroy()   # the new setup takes over
+        show()
+        self.in_background(work, done)
+
     # ---- finish ---------------------------------------------------------------------------------------------------
 
     def refresh_finish(self):
@@ -616,13 +696,19 @@ def main(argv=None):
     ap.add_argument('--shots', type=Path)
     ap.add_argument('--lang', choices=UI_LANGUAGES)
     ap.add_argument('--root', type=Path)
+    ap.add_argument('--dest', type=Path)
+    ap.add_argument('--check-updates', action='store_true')
     args = ap.parse_args(argv)
     layout = layouts.find(args.root)
     if args.selftest:
         return selftest(layout, args.shots)
     fix_tcl_paths()
     root = tk.Tk()
-    App(root, args.lang or windows_ui_language(), layout)
+    app = App(root, args.lang or windows_ui_language(), layout)
+    if args.dest:
+        app.vars['dest'].set(os.path.normpath(str(args.dest)))
+    if args.check_updates:
+        root.after(300, app.check_updates)
     root.mainloop()
     return 0
 

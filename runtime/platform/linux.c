@@ -1408,6 +1408,22 @@ int plat_open_folder(const char *path) {
     return 1;
 }
 
+// fork, then only async-signal-safe calls (setsid, chdir, execv) before the new program; a thread reaps it, as for
+// plat_open_folder. The AppImage the setup ships as is started by path, so execv and no PATH search.
+int plat_spawn_detached(const char *const *argv, const char *cwd) {
+    if (!argv || !argv[0]) return 0;
+    pid_t pid = fork();
+    if (pid < 0) return 0;
+    if (!pid) {
+        setsid();
+        if (cwd && chdir(cwd)) _exit(127);
+        execv(argv[0], (char *const *)argv);
+        _exit(127);
+    }
+    plat_thread_spawn(reap_main, (void *)(intptr_t)pid, "reap", 64 << 10);
+    return 1;
+}
+
 // ---- dynamic libraries
 
 void *plat_lib_open(const char *name) { return dlopen(name, RTLD_NOW | RTLD_LOCAL); }

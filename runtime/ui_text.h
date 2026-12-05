@@ -24,6 +24,8 @@ typedef enum {
     UI_MENU_SAVE_FAILED,
     UI_MENU_VERSION,          // "FE3H Recomp %s, game %s": the port version and the game update, beside the title
     UI_MENU_HINT_OK, UI_MENU_HINT_BACK, UI_MENU_HINT_TAB, UI_MENU_HINT_CHANGE,   // the key chips under the page
+    UI_MENU_SUPPORT,          // FE3H: the support link under the panel
+    UI_MENU_CHECK_UPDATES, UI_MENU_CHECK_UPDATES_DESC, UI_MENU_CHECK_UPDATES_MISSING,   // FE3H: Menu page, opens the setup
 
     // Screen
     UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC,

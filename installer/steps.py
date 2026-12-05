@@ -697,6 +697,11 @@ class Cleanup(Step):
             raise InstallError('cleanup.ini_failed', detail=str(e)) from None
         ctx.state['lang'] = ctx.lang
         (dest / 'profile').mkdir(exist_ok=True)
+        try:   # FE3H: what the game's "Check for updates" row runs (installer/update.py)
+            from installer import update
+            update.write_launch_file(dest, ctx.layout)
+        except OSError as e:
+            ctx.reporter.log(f'could not write {dest / "fe3h-setup.txt"}: {e}')
         rep.progress('cleanup', 'temp', force=True)
         for stale in dest.glob('update-merge-*'):
             remove(stale)

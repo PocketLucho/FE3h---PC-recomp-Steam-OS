@@ -1095,6 +1095,56 @@ int plat_open_folder(const char *path) {
     return 1;
 }
 
+// One argument quoted for CommandLineToArgvW's rules: backslashes double only before a quote or the closing quote.
+static size_t quote_arg(const wchar_t *a, wchar_t *out, size_t cap) {
+    size_t o = 0;
+#define PUT(c) do { if (o + 1 >= cap) return 0; out[o++] = (c); } while (0)
+    PUT(L'"');
+    for (const wchar_t *p = a;; p++) {
+        size_t bs = 0;
+        while (*p == L'\\') p++, bs++;
+        if (!*p) {
+            for (size_t i = 0; i < bs * 2; i++) PUT(L'\\');
+            break;
+        }
+        for (size_t i = 0; i < (*p == L'"' ? bs * 2 + 1 : bs); i++) PUT(L'\\');
+        PUT(*p);
+    }
+    PUT(L'"');
+#undef PUT
+    out[o] = 0;
+    return o;
+}
+
+int plat_spawn_detached(const char *const *argv, const char *cwd) {
+    if (!argv || !argv[0]) return 0;
+    enum { CAP = 8192 };
+    wchar_t *line = malloc(CAP * sizeof *line), *arg = malloc(WPATH * sizeof *arg), *dir = malloc(WPATH * sizeof *dir);
+    int ok = 0;
+    size_t n = 0;
+    if (!line || !arg || !dir) goto out;
+    for (int i = 0; argv[i]; i++) {
+        if (!widen(argv[i], arg, WPATH)) goto out;
+        if (i) line[n++] = L' ';
+        size_t k = quote_arg(arg, line + n, CAP - n - 1);
+        if (!k) goto out;
+        n += k;
+    }
+    line[n] = 0;
+    if (!widen(argv[0], arg, WPATH) || (cwd && !widen(cwd, dir, WPATH))) goto out;
+    STARTUPINFOW si = {sizeof si};
+    PROCESS_INFORMATION pi;
+    if (CreateProcessW(arg, line, NULL, NULL, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, NULL,
+                       cwd ? dir : NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        ok = 1;
+    }
+out:
+    free(line), free(arg), free(dir);
+    return ok;
+}
+
 // ---- dynamic libraries
 
 void *plat_lib_open(const char *name) {
