@@ -634,14 +634,6 @@ static void tab_controls(float scale) {
     binds_after_page();
 }
 
-static void tab_menu(float scale) {
-    opt_begin("##menu", scale);
-    static const UiTextId langs[] = {UI_MENU_MENU_LANG_AUTO, UI_MENU_LANGNAME_EN, UI_MENU_LANGNAME_RU,
-                                     UI_MENU_LANGNAME_ES};
-    opt_choice("FE3H_MENU_LANG", UI_MENU_MENU_LANG, langs, 4, UI_MENU_MENU_LANG_DESC);
-    opt_end();
-}
-
 // ---- Advanced: the testing and troubleshooting keys, the bug report helpers and the reset of every setting
 static bool g_modal;   // the reset confirmation is open: B and Esc close it, not the menu; L / R stay on the page
 
@@ -694,6 +686,67 @@ static const char *action_value(const ActionNote &a, UiTextId done_text) {
 }
 
 static void action_done(ActionNote &a, bool ok) { a = {plat_now_ns() + 3000000000ull, ok ? 1 : -1}; }
+
+// ---- Menu: the menu language, and "Check for updates" (FE3H). The setup leaves fe3h-setup.txt beside fe3h.exe
+// (installer/update.py write_launch_file): a "cwd=" line, then one "arg=" line per argument of the command that opens
+// it. The row runs that command with --dest <this folder> --check-updates and closes the game, since an update
+// rebuilds fe3h.exe; the setup then looks for a newer release on GitHub (installer/gui.py check_updates).
+enum { SETUP_ARGS = 16, SETUP_LINE = 1024 };
+struct SetupCommand { char cwd[SETUP_LINE], dir[SETUP_LINE], args[SETUP_ARGS][SETUP_LINE]; int argc; };
+
+static bool read_setup_command(SetupCommand &c) {
+    char exe[SETUP_LINE], path[SETUP_LINE + 32];
+    if (!plat_exe_path(exe, sizeof exe)) return false;
+    char *slash = plat_last_sep(exe);
+    if (!slash) return false;
+    *slash = 0;
+    snprintf(c.dir, sizeof c.dir, "%s", exe);
+    snprintf(path, sizeof path, "%s/fe3h-setup.txt", exe);
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char line[SETUP_LINE + 8];
+    c.cwd[0] = 0, c.argc = 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "cwd=", 4)) snprintf(c.cwd, sizeof c.cwd, "%s", line + 4);
+        else if (!strncmp(line, "arg=", 4) && c.argc < SETUP_ARGS - 4)
+            snprintf(c.args[c.argc++], SETUP_LINE, "%s", line + 4);
+    }
+    fclose(f);
+    return c.argc > 0;
+}
+
+static bool open_setup(void) {
+    static SetupCommand c;
+    if (!read_setup_command(c)) return false;
+    const char *argv[SETUP_ARGS + 1];
+    int n = 0;
+    for (int i = 0; i < c.argc; i++) argv[n++] = c.args[i];
+    argv[n++] = "--dest", argv[n++] = c.dir, argv[n++] = "--check-updates", argv[n] = nullptr;
+    if (!plat_spawn_detached(argv, c.cwd[0] ? c.cwd : nullptr)) return false;
+    rt_log("menu: opened the setup to check for updates; closing the game");
+    return true;
+}
+
+static void tab_menu(float scale) {
+    static ActionNote update_note;
+    static int have_setup = -1;
+    if (have_setup < 0) {
+        static SetupCommand probe;
+        have_setup = read_setup_command(probe);
+    }
+    opt_begin("##menu", scale);
+    static const UiTextId langs[] = {UI_MENU_MENU_LANG_AUTO, UI_MENU_LANGNAME_EN, UI_MENU_LANGNAME_RU,
+                                     UI_MENU_LANGNAME_ES};
+    opt_choice("FE3H_MENU_LANG", UI_MENU_MENU_LANG, langs, 4, UI_MENU_MENU_LANG_DESC);
+    if (!have_setup) opt_disable_next(UI_MENU_CHECK_UPDATES_MISSING);
+    if (opt_button("##check_updates", UI_MENU_CHECK_UPDATES, UI_MENU_CHECK_UPDATES_DESC,
+                   action_value(update_note, UI_MENU_CHECK_UPDATES))) {
+        if (open_setup()) gfx_window_request_close();
+        else action_done(update_note, false);
+    }
+    opt_end();
+}
 
 static void tab_advanced(float scale) {
     static ActionNote copy_note, log_note;
@@ -914,6 +967,13 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     if (ImGui::Button(quit, ImVec2(bw, 0))) gfx_window_request_close();
     ImGui::PopStyleColor();
     ImGui::PopFont();
+    // FE3H: the support link, centred under the panel
+    {
+        const char *sup = menu_text(UI_MENU_SUPPORT);
+        float ss = 13 * S, sw = font_body->CalcTextSizeA(ss, FLT_MAX, 0, sup).x;
+        float sy = h * 0.5f + wh * 0.5f + (h * 0.5f - wh * 0.5f - ss) * 0.5f;
+        ImGui::GetBackgroundDrawList()->AddText(font_body, ss, ImVec2((w - sw) * 0.5f, sy), rgba(kDim, 0.9f), sup);
+    }
     bool was_modal = g_modal || binds_modal();
     if (g_tab != TAB_ADVANCED) g_modal = false;
     if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))

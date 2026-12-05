@@ -353,6 +353,9 @@ int plat_stderr_path(char *out, size_t cap);
 // ---- desktop: the in-game menu's "Copy system info" and "Open log folder"
 int plat_clipboard_set(const char *utf8);                 // replaces the clipboard's text; 1 on success
 int plat_open_folder(const char *path);                   // shows the folder in the file manager; 1 on success
+// Starts argv[0] with argv (NULL-terminated, UTF-8) in the folder cwd, detached from this process: it outlives the
+// game (FE3H: the menu's "Check for updates" opens the setup this way). 1 when it started.
+int plat_spawn_detached(const char *const *argv, const char *cwd);
 
 // ---- dynamic libraries: a library some machines lack (a GPU vendor's), loaded at run time. A bare name is searched
 // in the system directories only. NULL when missing.

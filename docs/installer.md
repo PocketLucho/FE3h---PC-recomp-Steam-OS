@@ -37,6 +37,18 @@ The player runs a newer installer on the same folder. It reads `fe3h-install.jso
 `profile/` and `fe3h.ini` after checking their hashes, rebuilds `fe3h.exe` and reinstalls the translator. A newer
 release that changes nothing game-derived skips the rebuild.
 
+The setup can fetch that newer installer itself (`installer/update.py`). "Check for updates" in its window, or the
+row of the same name on the game menu's Menu page, asks the GitHub API for the newest release of
+`PocketLucho/FE3h---PC-recomp-Steam-OS`. A release lists the setup for each system as an asset:
+`FE3H-Setup-<version>-windows.zip` (the release folder below, zipped) and `FE3H-Setup-<version>-x86_64.AppImage`. When
+its tag (`v0.3.0`) is newer than the running release, the setup downloads the asset, checks it against the SHA-256
+GitHub lists, unpacks the zip beside the running release folder as `FE3H-Setup-<version>/` (the AppImage is saved
+beside the running one), and opens the new setup on the same install folder. The old release folder stays.
+
+The game finds the setup through `fe3h-setup.txt`, which the cleanup step writes into the install folder: a `cwd=`
+line, then one `arg=` line per argument of the command that opens the setup. The menu row runs it with
+`--dest <install folder> --check-updates` and closes the game, since the update rebuilds `fe3h.exe`.
+
 ## Setup steps
 
 1. **Check** before writing anything: the files open with the keys, the base is 1.0.0 and the update 1.2.0 or 1.1.1 (by the

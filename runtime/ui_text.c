@@ -37,6 +37,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_VERSION] = "FE3H Recomp %s, game %s",
     [UI_MENU_HINT_OK] = "Select", [UI_MENU_HINT_BACK] = "Back", [UI_MENU_HINT_TAB] = "Tab",
     [UI_MENU_HINT_CHANGE] = "Change",
+    [UI_MENU_SUPPORT] = "Support me: buymeacoffee.com/pocket_lucho",
+    [UI_MENU_CHECK_UPDATES] = "Check for updates",
+    [UI_MENU_CHECK_UPDATES_DESC] = "Closes the game and opens the setup, which looks for a newer version on GitHub and installs it.",
+    [UI_MENU_CHECK_UPDATES_MISSING] = "Run the setup once more to enable this.",
 
     [UI_MENU_FULLSCREEN] = "Fullscreen", [UI_MENU_FULLSCREEN_DESC] = "Fills the screen with the game; F11 toggles it.",
     [UI_MENU_WINDOW_SIZE] = "Window size", [UI_MENU_WINDOW_SIZE_DESC] = "Size of the game window when not fullscreen.",
@@ -274,6 +278,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_VERSION] = "FE3H Recomp %s, игра %s",
     [UI_MENU_HINT_OK] = "Выбрать", [UI_MENU_HINT_BACK] = "Назад", [UI_MENU_HINT_TAB] = "Вкладка",
     [UI_MENU_HINT_CHANGE] = "Изменить",
+    [UI_MENU_SUPPORT] = "Поддержать: buymeacoffee.com/pocket_lucho",
+    [UI_MENU_CHECK_UPDATES] = "Проверить обновления",
+    [UI_MENU_CHECK_UPDATES_DESC] = "Закрывает игру и открывает установщик, который ищет новую версию на GitHub и устанавливает её.",
+    [UI_MENU_CHECK_UPDATES_MISSING] = "Запустите установщик ещё раз, чтобы включить это.",
 
     [UI_MENU_FULLSCREEN] = "Полный экран", [UI_MENU_FULLSCREEN_DESC] = "Игра на весь экран; F11 переключает режим.",
     [UI_MENU_WINDOW_SIZE] = "Размер окна", [UI_MENU_WINDOW_SIZE_DESC] = "Размер окна игры вне полноэкранного режима.",
@@ -516,6 +524,10 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_VERSION] = "FE3H Recomp %s, juego %s",
     [UI_MENU_HINT_OK] = "Aceptar", [UI_MENU_HINT_BACK] = "Volver", [UI_MENU_HINT_TAB] = "Pestaña",
     [UI_MENU_HINT_CHANGE] = "Cambiar",
+    [UI_MENU_SUPPORT] = "Apóyame: buymeacoffee.com/pocket_lucho",
+    [UI_MENU_CHECK_UPDATES] = "Buscar actualizaciones",
+    [UI_MENU_CHECK_UPDATES_DESC] = "Cierra el juego y abre el instalador, que busca una versión más nueva en GitHub y la instala.",
+    [UI_MENU_CHECK_UPDATES_MISSING] = "Ejecuta el instalador otra vez para activarlo.",
 
     [UI_MENU_FULLSCREEN] = "Pantalla completa",
     [UI_MENU_FULLSCREEN_DESC] = "El juego ocupa toda la pantalla; F11 lo activa y desactiva.",

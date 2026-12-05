@@ -174,5 +174,13 @@
  "lang.ru": "Russian",
  "lang.ko": "Korean",
  "lang.zh-Hans": "Chinese (Simplified)",
- "lang.zh-Hant": "Chinese (Traditional)"
+ "lang.zh-Hant": "Chinese (Traditional)",
+ "ui.check_updates": "Check for updates",
+ "ui.update_checking": "Looking for a newer setup on GitHub...",
+ "ui.update_none": "This setup ({version}) is the newest one.",
+ "ui.update_no_release": "No setup has been published on GitHub yet.",
+ "ui.update_no_package": "Setup {version} has been published, but without a package for this system yet.",
+ "ui.update_available": "Setup {version} is available (this one is {current}). Download it and open it on this install folder? Close the game first: the update rebuilds it.",
+ "ui.update_downloading": "Downloading setup {version}...",
+ "ui.update_failed": "The update did not work: {detail}"
 }
