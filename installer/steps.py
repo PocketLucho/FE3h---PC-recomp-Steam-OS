@@ -210,11 +210,10 @@ class Check(Step):
         self.host(ctx)
         rep.progress('check', 'verify', force=True)
         ctx.verify_kept('check')
-        ncas = 0
         if ctx.will_run('extract'):
             rep.progress('check', 'inputs', force=True)
-            ncas = self.inputs(ctx)
-        self.space(ctx, ncas)
+            self.inputs(ctx)
+        self.space(ctx)
         if ctx.will_run('extract'):
             rep.progress('check', 'versions', force=True)
             self.versions(ctx)
@@ -250,7 +249,7 @@ class Check(Step):
         ctx.host = host
 
     def inputs(self, ctx):
-        """Open both files with the keys as the extraction will. Returns the bytes of both Program NCAs."""
+        """Open both files with the keys as the extraction will."""
         o = ctx.options
         for name in ('base', 'update', 'keys'):
             path = getattr(o, name)
@@ -264,13 +263,11 @@ class Check(Step):
             raise InstallError('check.keys_unreadable') from None
         if 'header_key' not in keys:
             raise InstallError('check.keys_no_header_key')
-        total = 0
         for name, is_update in (('base', False), ('update', True)):
             path = Path(getattr(o, name))
             with path.open('rb') as f:
-                total += self.open_input(f, path, keys, name, is_update)
+                self.open_input(f, path, keys, name, is_update)
         del keys
-        return total
 
     @staticmethod
     def open_input(f, path, keys, name, is_update):
@@ -310,11 +307,12 @@ class Check(Step):
                                generation=max(header[0x206], header[0x220])) from None
         return record['size']
 
-    def space(self, ctx, ncas):
+    def space(self, ctx):
         dest_need = temp_need = 0
         if ctx.will_run('extract'):
             # the update is identified after this estimate: the larger RomFS of the supported ones
-            dest_need += max(extract.load_expected()[v]['romfs']['size'] for v in SUPPORTED) + ncas
+            # the merge reads the game files in place (tools/bktr_merge.py): only the merged image is written
+            dest_need += max(extract.load_expected()[v]['romfs']['size'] for v in SUPPORTED)
             romfs = ctx.dest / 'romfs' / 'romfs.bin'
             if romfs.is_file():   # a resumed extraction replaces it
                 dest_need -= romfs.stat().st_size
@@ -452,13 +450,10 @@ class Extract(Step):
 
     def merge(self, ctx, base, update, keys, romfs, expected):
         dest, logs = ctx.dest, ctx.temp / 'logs'
-        ncas = extract.merge_space(base, update, keys)
         watch = Watch(ctx.reporter, 'extract')
 
         def phase(name):
-            if name == 'copy':
-                watch.set('copy', lambda: size_of(dest.glob('update-merge-*/*.nca')), ncas)
-            elif name == 'merge':
+            if name == 'merge':
                 watch.set('merge', lambda: size_of(dest.glob('update-merge-*/result/romfs.bin')),
                           expected['romfs']['size'])
             else:
@@ -466,7 +461,7 @@ class Extract(Step):
 
         watch.start()
         try:
-            extract.merge_update_romfs(base, update, keys, ctx.layout.hactool, romfs, logs, phase=phase)
+            extract.merge_update_romfs(base, update, keys, romfs, logs, phase=phase)
         except extract.DamagedFile as e:
             raise InstallError('check.input_damaged', input='base' if e.path == base else 'update', path=str(e.path),
                                detail=e.detail) from None

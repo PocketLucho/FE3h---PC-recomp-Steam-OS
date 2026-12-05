@@ -1,6 +1,6 @@
 """The installer's view of the extraction (installer/steps.py): the contract of totk-pc-recomp tools/extract.py over
 tools/extract_exefs.py (the ExeFS of one package) and tools/extract_romfs.py (the base RomFS merged with the update's
-BKTR patch by hactool).
+BKTR patch by tools/bktr_merge.py).
 
 Interface and messages follow totk-pc-recomp tools/extract.py @ c944f9f94520874f2a669add30dd08d29ee9f7b5 (MIT,
 Copyright (c) 2026 Valiantsin Dzerakh); the implementation is ours. The expected hashes of the supported dumps are
@@ -19,7 +19,7 @@ TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS / 'data'
 EXEFS_CODE = ('main', 'rtld', 'sdk', 'subsdk0', 'subsdk1')   # the modules the lifter reads; main.npdm may differ
 
-# A reader's message when a game file's data fails its hash checks or ends early (extract_exefs.py, hactool).
+# A reader's message when a game file's data fails its hash checks or ends early (extract_exefs.py, bktr_merge.py).
 DAMAGE_TEXT = re.compile(r'hash mismatch|hash-table mismatch|FS header hash|IVFC level \d+ block \d+ failed|Truncated|'
                          r'out of bounds|Section bounds|\(FAIL\)')
 DAMAGE = re.compile(rf'^\w*Error: (.*(?:{DAMAGE_TEXT.pattern}).*)$', re.M)
@@ -111,21 +111,13 @@ def romfs_verified(romfs, expected):
     return report.get('romfs_sha256') == expected['romfs']['sha256'] and report.get('romfs_size') == expected['romfs']['size']
 
 
-def merge_space(base, update, keys_path):
-    """Bytes the merge needs free next to its output beyond the merged image: the two Program NCAs it copies."""
-    sys.path.insert(0, str(TOOLS))
-    import extract_romfs
-    _, _, inputs = extract_romfs.program_ncas(Path(base), Path(update), Path(keys_path))
-    return inputs[0][1]['size'] + inputs[1][1]['size']
-
-
-def merge_update_romfs(base, update, keys_path, hactool, romfs, logs, phase=None):
+def merge_update_romfs(base, update, keys_path, romfs, logs, phase=None):
     """The base RomFS with the update's BKTR patch, as romfs/romfs.bin + index.json (tools/extract_romfs.py merge).
-    phase(name) is called at 'copy', 'merge' and 'index'. A failed hash check names the damaged file."""
+    phase(name) is called at 'merge' and 'index'. A failed hash check names the damaged file."""
     sys.path.insert(0, str(TOOLS))
     import extract_romfs
     try:
-        extract_romfs.merge(Path(base), Path(update), Path(keys_path), Path(hactool), None, Path(logs), out=Path(romfs),
+        extract_romfs.merge(Path(base), Path(update), Path(keys_path), None, Path(logs), out=Path(romfs),
                             phase=phase)
     except ValueError as e:
         if DAMAGE_TEXT.search(str(e)):
