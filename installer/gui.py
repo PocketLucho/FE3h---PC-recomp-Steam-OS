@@ -60,7 +60,7 @@ class App:
 
         root.title(self.cat('ui.title'))
         icon = layout.runtime / 'fe3h.ico'
-        png = layout.runtime / 'totk.png'   # Tk loads no .ico off Windows; the Linux release converts it
+        png = layout.runtime / 'fe3h.png'   # Tk loads no .ico off Windows; the Linux release converts it
         if os.name == 'nt' and icon.is_file():
             root.iconbitmap(default=str(icon))
         elif png.is_file():

@@ -1,8 +1,11 @@
+# From totk-pc-recomp tools/make_release_linux.py @ 43a18a9bb10fd843bb525035c7446385ac59790e (MIT, Copyright (c) 2026
+# Valiantsin Dzerakh), renamed to fe3h; like tools/make_release.py, the zstd, shader list and ov_zstd parts are TotK's
+# and are left out, the window icon is optional, and --prove lifts the ExeFS itself.
 """Assemble the Linux release folder of docs/installer.md ("Linux release") and pack it as an AppImage.
 
-    .venv/bin/python tools/make_release_linux.py --out build/release/TotK-Setup-linux \\
-        [--appimage build/release/TotK-Setup-x86_64.AppImage]
-    .venv/bin/python tools/make_release_linux.py --out build/release/TotK-Setup-linux --prove
+    .venv/bin/python tools/make_release_linux.py --out build/release/FE3H-Setup-linux \\
+        [--appimage build/release/FE3H-Setup-x86_64.AppImage]
+    .venv/bin/python tools/make_release_linux.py --out build/release/FE3H-Setup-linux --prove
 
 The same model as the Windows release (tools/make_release.py, whose download cache, unpacking and checks this reuses): the
 folder carries the setup and a toolchain, never game code; the player's machine builds the game. Everything that runs on
@@ -14,16 +17,17 @@ the .NET 10 SDK and Python 3.12+ with Pillow (.venv). The folder holds:
                file puts the folder, tools/ and recomp/ on sys.path
     llvm/      LLVM 23 (clang, lld, llvm-ar, the clang resource headers) and llvm/sysroot: the files of the sniper SDK
                sysroot the game's compile and link read, nothing else (recorded while building the runtime library)
-    runtime/   libfe3hrt.a (build_game.py --make-runtime-lib --sysroot), the runtime headers, romfs.c, patches.c and
-               ov_zstd.c (compiled per install), totk.png (the window icon), deps/ (Vulkan headers 1.4.363, VMA, zstd
-               built static; SDL3, Opus and libvpx come from the sysroot)
+    runtime/   libfe3hrt.a (build_game.py --make-runtime-lib --sysroot), the runtime headers, romfs.c and patches.c
+               (compiled per install), fe3h.png (the window icon, when runtime/fe3h.ico exists), deps/ (Vulkan headers
+               1.4.363, VMA; SDL3, Opus and libvpx come from the sysroot)
     bin/       fe3h_xlate (+ .id), hactool, ninja, libSDL3.so.0 (the sysroot's; the game finds it beside itself)
     recomp/, tools/, data/, installer/, licenses/, THIRD_PARTY_NOTICES.md, fe3h.ini.example, VERSION
-    AppRun, totk-setup.desktop, totk-setup.png   the AppImage entry: python/bin/python3 -m installer.gui
+    AppRun, fe3h-setup.desktop, fe3h-setup.png   the AppImage entry: python/bin/python3 -m installer.gui
 
---appimage packs the folder with appimagetool and the static type-2 runtime (no libfuse2 on the host). --prove compiles
-the generated C and links build/release-linux-check/totk with the folder's tools only, then runs the probes beside it.
-Like tools/make_release.py, both need one game version extracted and lifted first (generated/v121, else v143).
+--appimage packs the folder with appimagetool and the static type-2 runtime (no libfuse2 on the host). --prove lifts
+build/extracted/v327680/exefs with the folder's recomp/, compiles it and links build/release-linux-check/game/fe3h with
+the folder's tools only, then runs the probes beside it. Like tools/make_release.py, the runtime library builds against
+generated/v327680 and --prove reads build/extracted/v327680 (read only).
 
 The folder contains nothing derived from the game: check_content runs over it before the script finishes, then the
 folder's own python runs a check-only installer pass and the window's --selftest.
@@ -63,8 +67,6 @@ PINS = {
                      '1b38024924eb7f4cf0cab45d7b871d1f1991354190fccd2625ac7529a43786e2'),
     'ninja-linux': ('https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip',
                     '5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6'),
-    'zstd-src': ('https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz',
-                 'eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3'),
     'vulkan-headers-src': ('https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.363.tar.gz',
                            'cbaf687d3c59b9666fe080e7f8396b6b4f4d344a768ee6b337c59852f4526b68'),
     'vma-header': build_game.VMA_FETCH,
@@ -88,9 +90,9 @@ SNIPER_MEMBERS = ['usr/include', 'usr/lib/x86_64-linux-gnu', 'usr/lib/gcc/x86_64
 # glibc's link libraries and their scripts (lib<name>.so, .a, _nonshared.a), and the GCC runtime pieces clang links.
 GLIBC_LIBS = ['c', 'm', 'mvec', 'dl', 'pthread', 'rt', 'util']
 GCC_LIBS = {'libgcc.a', 'libgcc_eh.a', 'libgcc_s.so', 'libstdc++.a', 'libsupc++.a'}
-# The libraries of a release link (build_game.py LINK_LIBS with --deps: Opus, libvpx and zstd static).
-RELEASE_LIBS = ['-lvulkan', '-lSDL3', '-l:libopus.a', '-l:libvpx.a', '-l:libzstd.a', '-l:libstdc++.a', '-lm',
-                '-lpthread', '-ldl']
+# The libraries of a release link (build_game.py LINK_LIBS with --deps: Opus and libvpx static).
+RELEASE_LIBS = ['-lvulkan', '-lSDL3', '-l:libopus.a', '-l:libvpx.a', '-l:libstdc++.a', '-lm', '-lpthread', '-ldl']
+VERSION = 'v327680'   # the update the release builds (make_release.py)
 
 
 def run(cmd, **kw):
@@ -166,14 +168,6 @@ def build_deps(out, llvm, sysroot):
     for sub in ('vulkan', 'vk_video'):
         shutil.copytree(vk / 'include' / sub, d / 'include' / sub)
     shutil.copy2(mr.fetch('vma-header'), d / 'include' / 'vma' / 'vk_mem_alloc.h')
-    zs = tar_extract('zstd-src', WORK / 'zstd', ['zstd-1.5.7'], strip=1)
-    lib = zs / 'lib'
-    if not (lib / 'libzstd.a').is_file():
-        run(['make', '-C', lib, f'-j{os.cpu_count() or 4}', 'libzstd.a', f'CC={sysroot_cc(llvm, sysroot)}',
-             f'AR={llvm / "bin" / "llvm-ar"}', 'ZSTD_LEGACY_SUPPORT=0', 'MOREFLAGS=-O2'], stdout=subprocess.DEVNULL)
-    shutil.copy2(lib / 'libzstd.a', d / 'lib' / 'libzstd.a')
-    for name in ('zstd.h', 'zstd_errors.h'):
-        shutil.copy2(lib / name, d / 'include' / name)
 
 
 def build_bin(out, llvm, sysroot):
@@ -199,10 +193,9 @@ def build_bin(out, llvm, sysroot):
 def runtime_lib(out, llvm, sysroot):
     build = CHECK / 'rtlib'
     shutil.rmtree(build, ignore_errors=True)
-    version = mr.lifted_version()
     run([sys.executable, ROOT / 'tools' / 'build_game.py', '--make-runtime-lib', '--toolchain', llvm, '--sysroot', sysroot,
-         '--deps', out / 'runtime' / 'deps', '--ninja', out / 'bin' / 'ninja', '--version', version,
-         '--gen', MAIN_ROOT / 'generated' / version, '--out', build])
+         '--deps', out / 'runtime' / 'deps', '--ninja', out / 'bin' / 'ninja', '--version', VERSION,
+         '--gen', MAIN_ROOT / 'generated' / VERSION, '--out', build])
     rt = out / 'runtime'
     shutil.copy2(build / 'libfe3hrt.a', rt / 'libfe3hrt.a')
     for p in sorted((ROOT / 'runtime').rglob('*')):
@@ -211,10 +204,11 @@ def runtime_lib(out, llvm, sysroot):
             shutil.copy2(p, rt / p.relative_to(ROOT / 'runtime'))
     for name in build_game.INSTALL_SIDE:
         shutil.copy2(ROOT / 'runtime' / name, rt / name)
-    from PIL import Image   # Tk loads no .ico off Windows: the window and the AppImage take a PNG
-    with Image.open(ROOT / 'runtime' / 'totk.ico') as ico:
-        ico.size = max(ico.ico.sizes())
-        ico.convert('RGBA').save(rt / 'totk.png')
+    if (ROOT / 'runtime' / 'fe3h.ico').is_file():   # FE3H has no icon yet (make_release.py build_launcher)
+        from PIL import Image   # Tk loads no .ico off Windows: the window and the AppImage take a PNG
+        with Image.open(ROOT / 'runtime' / 'fe3h.ico') as ico:
+            ico.size = max(ico.ico.sizes())
+            ico.convert('RGBA').save(rt / 'fe3h.png')
     return build
 
 
@@ -323,7 +317,7 @@ def build_python(out):
     site = next(py.glob('lib/python3.*/site-packages'))
     # The release folder, tools/ and recomp/ on sys.path, as the Windows python's ._pth does: `python -m installer` and
     # the tools importing their siblings work from any directory
-    (site / 'totk-release.pth').write_text('../../../..\n../../../../tools\n../../../../recomp\n', encoding='utf-8')
+    (site / 'fe3h-release.pth').write_text('../../../..\n../../../../tools\n../../../../recomp\n', encoding='utf-8')
     check = subprocess.run([str(exe), '-c', 'import tkinter, numpy, lz4.block, cryptography, cffi, pycparser; '
                             'print("python ok: Tcl", tkinter.Tcl().eval("info patchlevel"), "numpy", numpy.__version__)'],
                            cwd='/', capture_output=True, text=True)
@@ -347,7 +341,6 @@ def collect_licenses(out, sysroot):
         (doc / 'gcc-10-base' / 'copyright', 'libstdc++-copyright.txt'),
         (doc / 'libvulkan1' / 'copyright', 'vulkan-loader-copyright.txt'),
         (WORK / 'vulkan-headers' / 'LICENSE.md', 'vulkan-headers-LICENSE.txt'),
-        (WORK / 'zstd' / 'LICENSE', 'zstd-LICENSE.txt'),
         (out / 'python' / 'lib' / f'python{sys_version(out)}' / 'LICENSE.txt', 'python-LICENSE.txt'),
         (ROOT / 'runtime' / 'shaders' / 'ffx' / 'LICENSE.txt', 'FidelityFX-FSR-LICENSE.txt'),
         (WORK / 'hactool-linux' / 'LICENSE', 'hactool-LICENSE.txt'),
@@ -375,10 +368,10 @@ exec "$HERE/python/bin/python3" -m installer.gui "$@"
 
 DESKTOP = '''[Desktop Entry]
 Type=Application
-Name=TotK Recomp Setup
-Comment=Builds Tears of the Kingdom for this PC from your own game files
+Name=FE3H Recomp Setup
+Comment=Builds Fire Emblem: Three Houses for this PC from your own game files
 Exec=AppRun
-Icon=totk-setup
+Icon=fe3h-setup
 Categories=Game;
 Terminal=false
 '''
@@ -387,9 +380,14 @@ Terminal=false
 def build_entry(out):
     (out / 'AppRun').write_text(APPRUN, encoding='utf-8')
     (out / 'AppRun').chmod(0o755)
-    (out / 'totk-setup.desktop').write_text(DESKTOP, encoding='utf-8')
-    shutil.copy2(out / 'runtime' / 'totk.png', out / 'totk-setup.png')
-    (out / '.DirIcon').symlink_to('totk-setup.png')
+    (out / 'fe3h-setup.desktop').write_text(DESKTOP, encoding='utf-8')
+    png = out / 'runtime' / 'fe3h.png'
+    if png.is_file():
+        shutil.copy2(png, out / 'fe3h-setup.png')
+    else:   # appimagetool wants the icon the .desktop names: without fe3h.ico, a plain square stands in
+        from PIL import Image
+        Image.new('RGBA', (256, 256), (40, 60, 110, 255)).save(out / 'fe3h-setup.png')
+    (out / '.DirIcon').symlink_to('fe3h-setup.png')
 
 
 def write_appimage(out, path):
@@ -460,30 +458,35 @@ def check_bundle(out):
 
 
 def prove(out):
-    """Compile the generated C and link totk with the folder's tools only, then run the probes beside it."""
+    """Lift build/extracted/v327680/exefs with the folder's recomp/, compile it and link fe3h with the folder's tools
+    only, then run the probes beside it."""
     out = out.resolve()
-    version = mr.lifted_version()
-    gen = MAIN_ROOT / 'generated' / version
-    ext = MAIN_ROOT / 'build' / 'extracted' / version
+    ext = MAIN_ROOT / 'build' / 'extracted' / VERSION
     chk = CHECK / 'game'
+    gen = CHECK / 'gen'
+    py = out / 'python' / 'bin' / 'python3'
     env = dict(os.environ, PATH=os.pathsep.join([str(out / 'llvm' / 'bin'), str(out / 'bin'), '/usr/bin', '/bin']))
     t0 = time.time()
-    run([out / 'python' / 'bin' / 'python3', out / 'tools' / 'build_game.py', '--toolchain', out / 'llvm',
+    run([py, '-I', out / 'recomp' / 'gen.py', '--exefs', ext / 'exefs', '--out', gen,
+         '--modules', 'main,subsdk0,subsdk1,sdk', '--patches', out / 'recomp' / f'patches-{VERSION}.txt'], env=env, cwd=out)
+    print(f'prove: lift {time.time() - t0:.0f} s')
+    t0 = time.time()
+    run([py, out / 'tools' / 'build_game.py', '--toolchain', out / 'llvm',
          '--sysroot', out / 'llvm' / 'sysroot', '--deps', out / 'runtime' / 'deps', '--runtime', out / 'runtime',
-         '--runtime-lib', out / 'runtime' / 'libfe3hrt.a', '--ninja', out / 'bin' / 'ninja', '--version', version,
-         '--gen', gen, '--out', chk, '--exefs', ext / 'exefs', '--romfs', ext / 'romfs', '--profile', chk / 'profile'],
-        env=env)
+         '--runtime-lib', out / 'runtime' / 'libfe3hrt.a', '--ninja', out / 'bin' / 'ninja', '--version', VERSION,
+         '--gen', gen, '--out', chk, '--exefs', ext / 'exefs', '--romfs', ext / 'romfs', '--profile', chk / 'profile',
+         '--expected', out / 'tools' / 'data' / 'expected-v1.2.0.json'], env=env)
     print(f'prove: build {time.time() - t0:.0f} s')
     shutil.copy2(out / 'bin' / 'libSDL3.so.0', chk / 'libSDL3.so.0')
-    needed = subprocess.run(['readelf', '-d', str(chk / 'totk')], capture_output=True, text=True).stdout
+    needed = subprocess.run(['readelf', '-d', str(chk / 'fe3h')], capture_output=True, text=True).stdout
     print('prove: needs', ', '.join(re.findall(r'\[(lib[^\]]+)\]', needed)))
-    glibc = sorted(set(re.findall(r'GLIBC_(\d+\.\d+)', subprocess.run(['readelf', '-V', str(chk / 'totk')],
+    glibc = sorted(set(re.findall(r'GLIBC_(\d+\.\d+)', subprocess.run(['readelf', '-V', str(chk / 'fe3h')],
                                                                          capture_output=True, text=True).stdout)),
                    key=lambda v: tuple(map(int, v.split('.'))))
     print(f'prove: newest glibc symbol version {glibc[-1] if glibc else "none"}')
     failed = []
     for probe in ['--selftest', *mr.PROBES]:
-        r = subprocess.run([str(chk / 'totk'), probe], cwd=chk, capture_output=True, text=True, timeout=900)
+        r = subprocess.run([str(chk / 'fe3h'), probe], cwd=chk, capture_output=True, text=True, timeout=900)
         tail = (r.stdout.strip().splitlines() or [''])[-1]
         print(f'{probe}: exit {r.returncode}: {tail}')
         if r.returncode:
