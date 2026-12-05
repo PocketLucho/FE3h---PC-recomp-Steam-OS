@@ -46,6 +46,40 @@ def fix_tcl_paths():
                 os.environ[var] = str(tcl / lib)
 
 
+def screen_scale(root):
+    """FE3H: how much bigger to draw the window off Windows. Tk on X11 and XWayland assumes 96 dpi, so on a handheld's
+    small high-resolution screen (Legion Go S: 1920x1200 on 8 inches) the text came out tiny. FE3H_SETUP_SCALE overrides;
+    else GDK_SCALE or QT_SCALE_FACTOR when the desktop sets one; else, on a screen under 30 cm wide (or of unknown size),
+    the screen height over 720 lines, at least 1 and at most 3. Windows scales the window itself (DPI awareness)."""
+    if os.name == 'nt':
+        return 1.0
+    for var in ('FE3H_SETUP_SCALE', 'GDK_SCALE', 'QT_SCALE_FACTOR'):
+        try:
+            v = float(os.environ.get(var, ''))
+        except ValueError:
+            continue
+        if 0.5 <= v <= 4:
+            return v
+    mm = root.winfo_screenmmwidth()
+    if mm and mm >= 300:
+        return 1.0
+    return min(3.0, max(1.0, root.winfo_screenheight() / 720))
+
+
+def apply_scale(root, scale):
+    """Points (the window's own fonts) follow tk scaling; Tk's named fonts given in pixels (negative sizes) are scaled
+    here as well."""
+    if scale == 1.0:
+        return
+    from tkinter import font as tkfont
+    root.tk.call('tk', 'scaling', root.winfo_fpixels('1i') / 72 * scale)
+    for name in tkfont.names(root):
+        f = tkfont.nametofont(name, root=root)
+        size = f.cget('size')
+        if size < 0:
+            f.configure(size=round(size * scale))
+
+
 class App:
     def __init__(self, root, ui_lang, layout, run_args=None):
         self.root, self.layout = root, layout
@@ -704,6 +738,7 @@ def main(argv=None):
         return selftest(layout, args.shots)
     fix_tcl_paths()
     root = tk.Tk()
+    apply_scale(root, screen_scale(root))
     app = App(root, args.lang or windows_ui_language(), layout)
     if args.dest:
         app.vars['dest'].set(os.path.normpath(str(args.dest)))
