@@ -746,9 +746,9 @@ def main():
         DEPS = (args.deps or DEFAULT_DEPS).resolve()
         dlls = sorted((DEPS / 'bin').glob('*.dll')) if WIN else []
     if DEPS and not WIN:
-        # A release (--deps): Opus, libvpx and zstd go into the executable, so it needs no more than libc, Vulkan and
-        # the libSDL3.so.0 beside it
-        for lib in ('opus', 'vpx', 'zstd'):
+        # A release (--deps): Opus and libvpx go into the executable, so it needs no more than libc, Vulkan and the
+        # libSDL3.so.0 beside it. (TotK's zstd is not linked here: this game has no zstd override.)
+        for lib in ('opus', 'vpx'):
             LINK_LIBS[LINK_LIBS.index(f'-l{lib}')] = f'-l:lib{lib}.a'
     if args.sysroot and not WIN:
         # Every compile and the link: the game then needs no newer glibc than the sysroot's (the Steam Runtime's)
