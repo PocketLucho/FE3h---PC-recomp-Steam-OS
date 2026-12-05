@@ -10,7 +10,6 @@
 // TotK also checked nnMain's SetFocusHandlingMode call on the way; FE3H does not import it, so that checkpoint
 // (ov_system.c) never fires here.
 // With --seconds S the run continues past that call; rt_frame_presented ends it once the world clock passed S.
-#include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +19,8 @@
 #include "gfx.h"
 #include "nvn_api.h"
 #include "vk.h"
+#include "platform/platform.h"
+#include "platform/platform.h"
 
 // nn::init::Start(main thread handle, arguments region, loader_ready, module_inits) in SDK 6.5.0 (sdk+0x28a6e0):
 // _init_libc0, nnosInitialize, loader_ready, _init_libc1, nninitInitializeSdkModule, nninitStartup, _init_libc2,
@@ -37,7 +38,7 @@ static const struct { int version; uint64_t ret; } nvn_rets[] = {{111, 0x79d574u
 typedef struct { const char *name; uint64_t entries; } InitCount;
 static const InitCount expected_inits[] = {{"main", 49}, {"subsdk0", 4}, {"subsdk1", 44}, {"sdk", 105}};
 
-static volatile LONG inits_done, checkpoint_seen;
+static volatile int32_t inits_done, checkpoint_seen;
 uint64_t rt_guest_start_ns;
 
 static const RtLoaded *module_named(const char *name) {
@@ -80,7 +81,7 @@ static void cb_loader_ready(Cpu *c) {
 // DT_INIT registers the module with musl (__nnmusl_init_dso) and runs its init_array; the constructor flag reads 2
 // afterwards (MacNativeGames loader.c:458-462).
 static void cb_module_inits(Cpu *c) {
-    if (InterlockedCompareExchange(&inits_done, 0, 0)) rt_fatal("boot: module constructors requested twice");
+    if (plat_cas32(&inits_done, 0, 0)) rt_fatal("boot: module constructors requested twice");
     for (unsigned k = 0; k < sizeof expected_inits / sizeof *expected_inits; k++) {
         const RtLoaded *m = module_named(expected_inits[k].name);
         uint64_t entries = m->init_array_size / 8;
@@ -94,7 +95,7 @@ static void cb_module_inits(Cpu *c) {
             rt_fatal("boot: %s has %llu init_array entries, this game version has %llu", m->name, (unsigned long long)entries,
                      (unsigned long long)expected_inits[k].entries);
     }
-    InterlockedExchange(&inits_done, 1);
+    plat_xchg32(&inits_done, 1);
 }
 
 // ---- checkpoints (host.h)
@@ -113,12 +114,12 @@ void rt_boot_event(const char *what, Cpu *c, const char *detail) {
         if (ret != main_mod->base + CHECKPOINT_RET)
             rt_fatal("boot: checkpoint %s reached from %s, expected main+%#llx", detail, at,
                      (unsigned long long)CHECKPOINT_RET);
-        if (!InterlockedCompareExchange(&inits_done, 0, 0)) rt_fatal("boot: checkpoint %s before DT_INIT", detail);
+        if (!plat_cas32(&inits_done, 0, 0)) rt_fatal("boot: checkpoint %s before DT_INIT", detail);
         for (int i = 0; i < ldr_count(); i++)
             if (ctor_state(ldr_module(i)) != CTOR_DONE)
                 rt_fatal("boot: checkpoint %s: %s constructor flag reads %u", detail, ldr_module(i)->name,
                          ctor_state(ldr_module(i)));
-        InterlockedExchange(&checkpoint_seen, 1);
+        plat_xchg32(&checkpoint_seen, 1);
         rt_logf("boot: checkpoint %s from main+%#llx\n", detail, (unsigned long long)(ret - main_mod->base));
         return;
     }
@@ -126,7 +127,7 @@ void rt_boot_event(const char *what, Cpu *c, const char *detail) {
         if (ret != main_mod->base + nvn_ret())
             rt_fatal("boot: first NVN call %s(\"%s\") from %s, expected main+%#llx", "nvnBootstrapLoader", detail, at,
                      (unsigned long long)nvn_ret());
-        if (!InterlockedCompareExchange(&inits_done, 0, 0)) rt_fatal("boot: first NVN call before DT_INIT");
+        if (!plat_cas32(&inits_done, 0, 0)) rt_fatal("boot: first NVN call before DT_INIT");
         rt_logf("boot: first NVN call nvnBootstrapLoader(\"%s\") from main+%#llx\n", detail,
                (unsigned long long)(ret - main_mod->base));
         if (rt_config()->seconds) return;   // --seconds: the run goes on into the world
@@ -134,7 +135,7 @@ void rt_boot_event(const char *what, Cpu *c, const char *detail) {
         stats_line();
         fflush(stdout);
         fflush(stderr);
-        _exit(0);   // other guest threads are still running; nothing of theirs needs an orderly end
+        plat_exit(0);   // other guest threads are still running; nothing of theirs needs an orderly end
     }
     rt_fatal("boot: unknown boot event %s (%s) from %s", what, detail ? detail : "", at);
 }
@@ -244,7 +245,7 @@ static void series_shot(const tex_t *t, uint64_t n) {
             step = (unsigned long long)(ws * 1e6), next = lo;
         else if (!e || sscanf(e, "%llu-%llu:%llu", &lo, &hi, &step) != 3 || !step) hi = 0;
         dir = cfg_get("FE3H_SHOTS_DIR") ? cfg_get("FE3H_SHOTS_DIR") : ".";
-        if (hi) CreateDirectoryA(dir, NULL);
+        if (hi) plat_file_mkdir_p(dir);
         parsed = 1;
     }
     if (world) {   // the first present at or after each step of the world clock
@@ -278,7 +279,7 @@ static void series_shot(const tex_t *t, uint64_t n) {
             for (int c = 0; c < 4; c++) o[c] = (uint8_t)(sum[bgra && c != 3 ? 2 - c : c] / k);
             o[3] = 255;
         }
-    char path[MAX_PATH];
+    char path[PLAT_PATH_MAX];
     snprintf(path, sizeof path, "%s/f%05llu.png", dir, (unsigned long long)n);
     rt_write_png(path, out, ow, oh);
     free(out);
@@ -308,7 +309,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     vk_pipeline_save();   // no-op without the Vulkan back end
     prof_write();
     fflush(stderr);
-    _exit(0);
+    plat_exit(0);
 }
 
 // ---- steps 9-14
@@ -324,22 +325,22 @@ static void guest_main(Cpu *c) {
     rt_fatal("boot: nn::init::Start returned");
 }
 
-static DWORD WINAPI prewarm_main(void *arg) {
+static void prewarm_main(void *arg) {
     (void)arg;
     vk_pipeline_prewarm();
     const char *prep = cfg_get("FE3H_TEST_PREPARE_SHADERS");   // Task 2.3 test hook; Task 2.6 builds the preparation
     if (prep && !strcmp(prep, "1")) {
-        int cpus = (int)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        int cpus = (int)plat_cpu_usable();
         gfx_shader_prepare_recorded(cpus, cpus / 2 > 16 ? 16 : cpus / 2 < 1 ? 1 : cpus / 2);
     }
-    return 0;
+    return;
 }
 
 void rt_boot(void) {
     check_npdm();
     if (!rt_config()->shot) vk_pipeline_async_enable();   // a --shot image must not depend on build timing
     // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
-    HANDLE warm = CreateThread(NULL, 0, prewarm_main, NULL, 0, NULL);
+    PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");
     ldr_load(rt_config()->exefs);
     rt_patches_init();
     frame_step_init();
@@ -347,17 +348,12 @@ void rt_boot(void) {
     cb_addr[0] = hostfn_register("<rtld loader_ready>", cb_loader_ready);
     cb_addr[1] = hostfn_register("<rtld module_inits>", cb_module_inits);
     hostfn_seal();
-    ULONGLONG held = GetTickCount64();
-    if (warm) WaitForSingleObject(warm, INFINITE), CloseHandle(warm);
+    uint64_t held = plat_now_ms();
+    if (warm) plat_thread_join(warm);
     else vk_pipeline_prewarm();
-    held = GetTickCount64() - held;
-    FILETIME created, x0, x1, x2, now;
-    GetProcessTimes(GetCurrentProcess(), &created, &x0, &x1, &x2);
-    GetSystemTimeAsFileTime(&now);
-    ULARGE_INTEGER c = {.LowPart = created.dwLowDateTime, .HighPart = created.dwHighDateTime},
-                   n = {.LowPart = now.dwLowDateTime, .HighPart = now.dwHighDateTime};
+    held = plat_now_ms() - held;
     rt_log("boot: guest starts %llu ms after process start (%llu ms of it waiting for the prewarm)",
-           (unsigned long long)((n.QuadPart - c.QuadPart) / 10000), (unsigned long long)held);
+           (unsigned long long)(plat_process_uptime_ns() / 1000000), (unsigned long long)held);
     rt_guest_start_ns = kern_now_ns();
     kern_run_on_guest_main(guest_main);
     rt_fatal("boot: the guest main thread ended");
