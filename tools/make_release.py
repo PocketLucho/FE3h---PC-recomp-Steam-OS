@@ -324,13 +324,21 @@ def collect_licenses(out):
 
 # ---- runtime/, recomp/, tools/, data/ ---------------------------------------------------------------------------------
 
+def expected_args():
+    """--expected with the repository's ExeFS hash table when build/extracted has no extraction manifest (the ExeFS was
+    copied in by hand, or extracted by the installer): build_game.py needs the hashes even for the runtime library."""
+    manifest = MAIN_ROOT / 'build' / 'extracted' / 'v327680' / 'extraction-manifest.json'
+    table = ROOT / 'tools' / 'data' / 'expected-v1.2.0.json'
+    return [] if manifest.is_file() or not table.is_file() else ['--expected', table]
+
+
 def runtime_lib(out, llvm):
     """Build libfe3hrt.a with the folder's llvm/ and copy it, the headers and the install-side sources into runtime/."""
     build = MAIN_ROOT / 'build' / 'release-check' / 'rtlib'
     gen = MAIN_ROOT / 'generated' / 'v327680'
     run([sys.executable, ROOT / 'tools' / 'build_game.py', '--make-runtime-lib', '--toolchain', llvm,
-         '--deps', out / 'runtime' / 'deps', '--ninja', out / 'bin' / 'ninja.exe', '--gen', gen, '--out', build],
-        env=clean_env(llvm / 'bin', out / 'bin'))
+         '--deps', out / 'runtime' / 'deps', '--ninja', out / 'bin' / 'ninja.exe', '--gen', gen, '--out', build,
+         *expected_args()], env=clean_env(llvm / 'bin', out / 'bin'))
     rt = out / 'runtime'
     shutil.copy2(build / 'libfe3hrt.a', rt / 'libfe3hrt.a')
     for p in sorted((ROOT / 'runtime').rglob('*')):

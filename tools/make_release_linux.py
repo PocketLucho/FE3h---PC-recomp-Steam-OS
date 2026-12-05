@@ -195,7 +195,7 @@ def runtime_lib(out, llvm, sysroot):
     shutil.rmtree(build, ignore_errors=True)
     run([sys.executable, ROOT / 'tools' / 'build_game.py', '--make-runtime-lib', '--toolchain', llvm, '--sysroot', sysroot,
          '--deps', out / 'runtime' / 'deps', '--ninja', out / 'bin' / 'ninja', '--version', VERSION,
-         '--gen', MAIN_ROOT / 'generated' / VERSION, '--out', build])
+         '--gen', MAIN_ROOT / 'generated' / VERSION, '--out', build, *mr.expected_args()])
     rt = out / 'runtime'
     shutil.copy2(build / 'libfe3hrt.a', rt / 'libfe3hrt.a')
     for p in sorted((ROOT / 'runtime').rglob('*')):
