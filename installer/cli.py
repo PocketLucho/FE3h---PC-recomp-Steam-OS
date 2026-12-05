@@ -1,6 +1,6 @@
 # From totk-pc-recomp installer/cli.py @ c944f9f94520874f2a669add30dd08d29ee9f7b5 (MIT, Copyright (c) 2026 Valiantsin Dzerakh), renamed to fe3h; FE3H changes are noted where made.
 """Command line: python -m installer --base FILE --update FILE --keys FILE --lang CODE --dest DIR [--root DIR]
-                                     [--temp DIR] [--verify]
+                                     [--dlc PATH ...] [--temp DIR] [--verify]
 
 A first install needs every option. On a folder with fe3h-install.json (resume after a cancel or failure, or update
 with a newer release) only --dest is needed: --lang defaults to the recorded language, and the game files are needed
@@ -49,6 +49,9 @@ def main(argv=None):
     ap.add_argument('--base', type=Path, help='base game, XCI or NSP')
     ap.add_argument('--update', type=Path, help='1.2.1 or 1.4.3 update NSP')
     ap.add_argument('--keys', type=Path, help='prod.keys')
+    # FE3H: add-on content, extracted into the install folder's aoc/ (steps.py AddOns)
+    ap.add_argument('--dlc', type=Path, action='append', help='add-on content (DLC) NSP, or a folder of them; '
+                                                              'may be given more than once')
     ap.add_argument('--lang', help='game language, a Switch language code (en-US, en-GB, ja, de, ru, ...)')
     ap.add_argument('--dest', type=Path, required=True, help='install folder')
     ap.add_argument('--root', type=Path, help='release folder or repository (default: the folder above installer/)')

@@ -112,6 +112,7 @@ class Form:
     base: str = ''
     update: str = ''
     keys: str = ''
+    dlc: str = ''           # FE3H: a folder of add-on NSPs, optional
     lang: str = ''
     dest: str = ''
 
@@ -148,12 +149,14 @@ class Form:
                 value = getattr(self, name).strip()
                 if value and not Path(value).is_file():
                     found.append(f'ui.missing_{name}')
+        if self.dlc.strip() and not Path(self.dlc.strip()).exists():
+            found.append('ui.missing_dlc')
         return found
 
     def command(self, python, root=None, temp=None, verify=False):
         cmd = [str(python), '-m', 'installer']
         for flag, value in (('--base', self.base), ('--update', self.update), ('--keys', self.keys),
-                            ('--lang', self.lang), ('--dest', self.dest)):
+                            ('--dlc', self.dlc), ('--lang', self.lang), ('--dest', self.dest)):
             if value.strip():
                 cmd += [flag, value.strip()]
         if root:

@@ -16,12 +16,8 @@ static void ov_prepo_initialize(Cpu *c) { (void)c; }
 
 HOST_OVERRIDE("_ZN2nn5prepo10InitializeEv", ov_prepo_initialize);
 
-// ==== nn::aoc: no add-on content yet, matching ov_system.c's Initialize and ListAddOnContent (which lists none).
-// FE3H's startup (main+0x9a2a4c) counts the add-on content first; lifted, CountAddOnContent reads the aoc:u session
-// that the overridden Initialize never opened.
-static void ov_aoc_count(Cpu *c) { ret_x(c, 0); }
-
-HOST_OVERRIDE("_ZN2nn3aoc17CountAddOnContentEv", ov_aoc_count);
+// ==== nn::aoc: aoc.c serves the add-on content the setup extracted (CountAddOnContent, ListAddOnContent and the
+// nn::fs mount).
 
 // ==== nn::nifm: no network. The port plays offline, so every network request ends without a connection and the
 // calls that ask about one fail; nifm:u is never opened. FE3H's startup (main+0x5420bc) calls Initialize.

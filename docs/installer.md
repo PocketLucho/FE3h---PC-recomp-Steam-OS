@@ -46,6 +46,12 @@ release that changes nothing game-derived skips the rebuild.
 2. **Extract** the ExeFS of the update and the RomFS (the base image with the update's BKTR patch, merged by
    `tools/bktr_merge.py` straight from the packages, verifying every IVFC level) into the install folder and verify
    the hashes.
+
+   **Add-on content** (FE3H, optional): each DLC NSP given with `--dlc` (a file or a folder of them) is verified
+   at every IVFC level and its RomFS files written to `aoc/<index>/` (`tools/extract_aoc.py`, index = the low 12
+   bits of the add-on's title id); `aoc/aoc.json` records which package each folder came from. `runtime/aoc.c` lists
+   those folders to the game (`nn::aoc`) and mounts them read-only (`nn::fs::MountAddOnContent`). Without `--dlc`
+   the folder is kept as it is.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-v<version>.txt`) into a temp folder next to the installer.
 4. **Compile** the generated C, `modules.c`, `romfs.c` and `patches.c` (they bake the per-install layout, RomFS hashes
    and the game version's patch page) and link them with the prebuilt runtime library into `fe3h.exe`
@@ -61,7 +67,7 @@ A cancelled or failed setup resumes from the last finished step (`fe3h-install.j
 `installer/` (stdlib only; `installer/layout.py` maps the release folder and, in a repository, the dev toolchain):
 
 ```
-python -m installer --base FILE --update FILE --keys FILE --lang CODE --dest DIR [--root DIR] [--temp DIR] [--verify]
+python -m installer --base FILE --update FILE --keys FILE --lang CODE --dest DIR [--root DIR] [--dlc PATH ...] [--temp DIR] [--verify]
 ```
 
 - On a folder with `fe3h-install.json` only `--dest` is needed; the game files only when the extraction must run again.

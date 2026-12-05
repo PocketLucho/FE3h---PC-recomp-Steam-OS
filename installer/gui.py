@@ -52,7 +52,7 @@ class App:
         self.run_args = run_args or {}   # extra CLI options for tests: temp, verify
         self.log_entries = []            # events and raw lines of the run, rendered by render_log
         self.bound = []                  # (widget, option, id, params) retranslated on a language switch
-        self.vars = {n: tk.StringVar() for n in ('base', 'update', 'keys', 'dest')}
+        self.vars = {n: tk.StringVar() for n in ('base', 'update', 'keys', 'dlc', 'dest')}
         self.vars['lang'] = tk.StringVar()
         self.lang_code = default_game_language(ui_lang)
         self.screen = None
@@ -186,7 +186,7 @@ class App:
         grid.pack(fill='x')
         grid.columnconfigure(1, weight=1)
         rows = (('base', 'ui.base', 'ui.pick_game'), ('update', 'ui.update', 'ui.pick_update'),
-                ('keys', 'ui.keys', 'ui.pick_keys'))
+                ('keys', 'ui.keys', 'ui.pick_keys'), ('dlc', 'ui.dlc', 'ui.pick_dlc'))   # FE3H: dlc, a folder
         self.form_rows = {}
         for i, (name, label_id, pick_id) in enumerate(rows):
             lab = self.label(grid, label_id)
@@ -265,7 +265,7 @@ class App:
 
     def form(self):
         return Form(base=self.vars['base'].get(), update=self.vars['update'].get(), keys=self.vars['keys'].get(),
-                    lang=self.selected_lang(), dest=self.vars['dest'].get())
+                    dlc=self.vars['dlc'].get(), lang=self.selected_lang(), dest=self.vars['dest'].get())
 
     def refresh_form(self):
         form = self.form()
@@ -280,6 +280,11 @@ class App:
         self.fit()
 
     def pick_file(self, name, pick_id):
+        if name == 'dlc':   # FE3H: the folder that holds the add-on NSPs
+            path = filedialog.askdirectory(title=self.cat(pick_id), mustexist=True)
+            if path:
+                self.vars[name].set(os.path.normpath(path))
+            return
         types = [(self.cat('ui.type_game'), '*.nsp *.xci'), (self.cat('ui.type_all'), '*.*')]
         if name == 'update':
             types = [(self.cat('ui.type_nsp'), '*.nsp'), (self.cat('ui.type_all'), '*.*')]

@@ -1,12 +1,12 @@
 # From totk-pc-recomp installer/steps.py @ c944f9f94520874f2a669add30dd08d29ee9f7b5 (MIT, Copyright (c) 2026 Valiantsin Dzerakh), renamed to fe3h; FE3H changes are noted where made.
-"""The six setup steps of docs/installer.md: check, extract, lift, compile, prepare, cleanup.
+"""The setup steps of docs/installer.md: check, extract, add-ons (FE3H), lift, compile, prepare, cleanup.
 
 Extraction runs in this process through tools/extract.py (the package's sibling tools/, which ships with it); lift,
 compile and prepare run the bundled Python on recomp/gen.py, tools/build_game.py, tools/make_romfs_patches.py and
 tools/prepare_shaders.py, whose output goes to <temp>/logs/<step>-<tool>.log and is read for progress. No Win32 call
 here: the host check is a small C program built with the bundled clang (hostcheck.c).
 
-Install folder: exefs/, romfs/ (romfs.bin, index.json), profile/, fe3h.exe and its DLLs, romfs-index.bin,
+Install folder: exefs/, romfs/ (romfs.bin, index.json), aoc/ (the add-ons, FE3H), profile/, fe3h.exe and its DLLs, romfs-index.bin,
 romfs-patches/, romfs-patches-xbox/, fe3h_xlate.exe, the shader state of fe3h.exe --prepare-shaders, fe3h.ini,
 fe3h-install.json.
 Temp folder (<temp>/<dest name>-<hash>): check/ (ExeFS of both inputs, the host check), gen/ (C), build/ (objects),
@@ -514,6 +514,46 @@ class Extract(Step):
             watch.stop()
 
 
+# ---- FE3H: add-on content
+
+def dlc_paths(ctx):
+    """The --dlc options: NSP files or folders of them; empty when none were given."""
+    return [Path(p) for p in (getattr(ctx.options, 'dlc', None) or [])]
+
+
+class AddOns(Step):
+    """The DLC packages the player gave (--dlc) into aoc/<index>/ (tools/extract_aoc.py), which runtime/aoc.c lists
+    to the game. Without --dlc the step keeps whatever aoc/ holds, so a resume or an update does not need them again."""
+    id = 'dlc'
+
+    def key(self, ctx):
+        return fingerprint('dlc-1', ctx.layout.tools / 'extract_aoc.py')
+
+    def current(self, ctx, record):
+        import extract_aoc   # here: it needs cryptography, which the bookkeeping tests do without
+        paths = dlc_paths(ctx)
+        return not paths or extract_aoc.current(ctx.dest / 'aoc', paths)
+
+    def run(self, ctx):
+        import extract_aoc
+        paths, rep, out = dlc_paths(ctx), ctx.reporter, ctx.dest / 'aoc'
+        if not paths:
+            return {'addons': len(extract_aoc.manifest(out))}
+        for p in paths:
+            if not p.exists():
+                raise InstallError('dlc.missing', path=str(p))
+        keys = getattr(ctx.options, 'keys', None)
+        if not keys:
+            raise InstallError('check.inputs_needed')
+        rep.progress('dlc', 'verify', force=True)
+        try:
+            rec = extract_aoc.extract(paths, Path(keys), out, say=rep.log,
+                                      progress=lambda phase, d, t, unit: rep.progress('dlc', phase, d, t, unit))
+        except ValueError as e:
+            raise InstallError('dlc.failed', detail=str(e)) from None
+        return {'addons': len(rec), 'titles': sorted(v['title_id'] for v in rec.values())}
+
+
 # ---- 3. lift
 
 EMITTED = re.compile(r'^emitted (\d+)/(\d+) chunks')
@@ -682,4 +722,4 @@ def romfs_problem(romfs, expected):
 
 
 def all_steps():
-    return [Check(), Extract(), Lift(), Compile(), Prepare(), Cleanup()]
+    return [Check(), Extract(), AddOns(), Lift(), Compile(), Prepare(), Cleanup()]
