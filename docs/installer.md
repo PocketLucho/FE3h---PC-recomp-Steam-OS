@@ -41,10 +41,11 @@ release that changes nothing game-derived skips the rebuild.
 
 1. **Check** before writing anything: the files open with the keys, the base is 1.0.0 and the update 1.2.0 or 1.1.1 (by the
    hashes of their code modules, `tools/data/expected-v*.json`), the keys are new enough for the update, enough space
-   is free on the target disk (about 25 GiB at the peak of a first install, 13 GiB after it), the CPU has AVX2
+   is free on the target disk (about 18.5 GiB at the peak of a first install, 13 GiB after it), the CPU has AVX2
    (`-march=x86-64-v3`), a Vulkan 1.3 GPU exists. Each failure is one clear message.
-2. **Extract** the ExeFS of the update and the RomFS (the base image with the update's BKTR patch, merged by hactool,
-   which verifies every IVFC level) into the install folder and verify the hashes.
+2. **Extract** the ExeFS of the update and the RomFS (the base image with the update's BKTR patch, merged by
+   `tools/bktr_merge.py` straight from the packages, verifying every IVFC level) into the install folder and verify
+   the hashes.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-v<version>.txt`) into a temp folder next to the installer.
 4. **Compile** the generated C, `modules.c`, `romfs.c` and `patches.c` (they bake the per-install layout, RomFS hashes
    and the game version's patch page) and link them with the prebuilt runtime library into `fe3h.exe`
@@ -72,8 +73,8 @@ python -m installer --base FILE --update FILE --keys FILE --lang CODE --dest DIR
   installer's process group.
 - Each step records a key over its inputs (runner.py). A step with the recorded key and intact output is skipped, so
   resume and update are one rule; output kept from another release is re-hashed first.
-- Peak space on the install disk: the extraction copies both Program NCAs (about 12.5 GiB) next to the merged RomFS
-  (11.3 GiB) before it deletes them. The check computes the exact figure.
+- Peak space: the merged RomFS (11.5 GiB) is the only thing the extraction writes, as it reads both Program NCAs
+  inside their packages; with the caches and the temp folder for the lift, about 18.5 GiB on one disk.
 - Window (`python -m installer.gui`, `installer/gui.py` draws, `installer/guilogic.py` decides): form, step list with
   progress, space line, collapsible log, Cancel, finish screen with Open folder. English or Russian, chosen from the
   Windows display language, switchable in the window; every sentence is an id in `installer/text/<en|ru>.json`. A
