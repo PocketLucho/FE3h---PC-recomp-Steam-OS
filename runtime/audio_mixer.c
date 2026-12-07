@@ -65,6 +65,7 @@ typedef struct Mixer {
     float voice_scratch[6][MAX_FRAME], filter_scratch[MAX_FRAME], output_scratch[MAX_FRAME * 2];
     double level_sum, level_peak; uint64_t level_count, level_frames; int first_sound_logged;
     int prefill;                                   // render blocks
+    uint64_t aux_reads, aux_short;                 // FE3H: aux returns read, and read before the game wrote them
 } Mixer;
 
 static _Atomic float device_volume = 1.0f;
@@ -324,12 +325,14 @@ static void level_note(AudioRenderer *r, Mixer *m, const float *lr, int frames) 
     if (m->level_frames >= (uint64_t)r->param.sample_rate * 5) {
         uint64_t wr = atomic_load(&m->wr), queued = wr - atomic_load(&m->rd);
         rt_log("audio: level rms %.4f peak %.4f over %.1f s; written %llu frames, underruns %llu, overruns %llu, "
-               "missing frames %llu, callback frames %llu (nonzero %llu), queued %.1f ms, skipped %llu frames",
+               "missing frames %llu, callback frames %llu (nonzero %llu), queued %.1f ms, skipped %llu frames, "
+               "aux returns read early %llu of %llu",
                sqrt(m->level_sum / (double)m->level_count), m->level_peak, m->level_frames / (double)r->param.sample_rate,
                (unsigned long long)wr, (unsigned long long)atomic_load(&m->underruns),
                (unsigned long long)atomic_load(&m->overruns), (unsigned long long)atomic_load(&m->missing_frames),
                (unsigned long long)atomic_load(&m->callback_frames), (unsigned long long)atomic_load(&m->callback_nonzero),
-               queued * 1000.0 / r->param.sample_rate, (unsigned long long)atomic_load(&m->skipped_frames));
+               queued * 1000.0 / r->param.sample_rate, (unsigned long long)atomic_load(&m->skipped_frames),
+               (unsigned long long)m->aux_short, (unsigned long long)m->aux_reads);
         m->level_sum = m->level_peak = 0;
         m->level_count = m->level_frames = 0;
         voices_note(r);
@@ -635,6 +638,10 @@ static void mix_aux(AudioRenderer *r, int mix, const AudrenEffectIn *e) {
     uint8_t *send=ipc_guest(p.send_info,128+(uint64_t)p.capacity*4), *ret=ipc_guest(p.return_info,128+(uint64_t)p.capacity*4);
     uint32_t *sh=(uint32_t *)(send+64),*rh=(uint32_t *)(ret+64); int32_t *sd=(int32_t *)(send+128),*rd=(int32_t *)(ret+128);
     uint32_t wr=sh[1],read=rh[0],total=p.channels*(uint32_t)m->frame;
+    if(e->enabled){   /* FE3H: the game's write cursor of the return ring (CPU header) ahead of ours by less than a frame */
+        uint32_t cpu_wr=((uint32_t *)ret)[1],ready=(cpu_wr+p.capacity-read%p.capacity)%p.capacity;
+        m->aux_reads++; if(ready<total)m->aux_short++;
+    }
     for(unsigned c=0;c<p.channels;c++) {
         if(p.input[c]>=r->mixes[mix].buffer_count || p.output[c]>=r->mixes[mix].buffer_count)rt_fatal("auxiliary effect mix buffer");
         float *input=mixbuf(m,m->offset[mix]+p.input[c]),*output=mixbuf(m,m->offset[mix]+p.output[c]);

@@ -381,7 +381,14 @@ static void render_thread(void *p) {
     plat_thread_priority(PLAT_PRIO_HIGHEST);
     const uint64_t frame_ns = (uint64_t)r->param.sample_count * 1000000000ull / (uint64_t)r->param.sample_rate;
     const double frame = (double)r->param.sample_count / r->param.sample_rate;
-    uint64_t next = kern_now_ns();
+    // FE3H: at most one frame per 3/4 of a frame's time, also while the device paces. The Switch's DSP renders one
+    // frame every 5 ms, and the game answers each frame's auxiliary sends (KTSL routes all of its sound through five aux
+    // round trips) before the next. A device that takes 1024 frames per request (PipeWire on SteamOS) drained the ring
+    // by four frames at once, and the four rendered back to back read return blocks the game had not written yet:
+    // stale ring contents mixed into everything, heard as a metallic sound. Three quarters still catches up a third
+    // faster than real time.
+    const uint64_t min_gap_ns = frame_ns * 3 / 4;
+    uint64_t next = kern_now_ns(), last = 0;
     while (plat_cas32(&r->running, 0, 0)) {
         uint64_t now = kern_now_ns();
         int64_t pace = audio_mixer_pace_ns(r, now);
@@ -390,12 +397,17 @@ static void render_thread(void *p) {
             continue;
         }
         if (pace == 0) {
+            if (last && now - last < min_gap_ns) {
+                plat_wait_ns(min_gap_ns - (now - last));
+                continue;
+            }
             next = now + frame_ns;   // where the timer goes on if the device stops pacing
         } else {
             if (next > now) plat_wait_ns(next - now);
             else if (now - next > 100000000ull) next = now;   // fell far behind (debugger, sleep): resynchronise
             next += frame_ns;
         }
+        last = kern_now_ns();
         plat_mutex_lock(&r->lock);
         if (r->state == 0) {
             voices_prepare(r);
