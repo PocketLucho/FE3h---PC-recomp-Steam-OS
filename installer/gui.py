@@ -6,7 +6,7 @@ install folder, runs `python -m installer ...` as a subprocess and shows its JSO
 this file only draws. The window text is in installer/text/<en|ru>.json under "ui.*" and "launcher.*" ids.
 
     --selftest [--shots DIR]   build every screen in both languages and close by itself (PNG per screen with --shots)
-    --lang en|ru               window language (default: the Windows display language)
+    --lang en|ru|es            window language (default: the system's display language; FE3H: es)
     --dest DIR                 the install folder, filled in (FE3H: the updater and the game open it this way)
     --check-updates            look for a newer setup as soon as the window shows (FE3H, installer/update.py)
 """
@@ -19,6 +19,7 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 
 try:
     from PIL import ImageGrab   # only the screenshots of --selftest --shots need it; the release has no PIL
@@ -66,18 +67,28 @@ def screen_scale(root):
     return min(3.0, max(1.0, root.winfo_screenheight() / 720))
 
 
-def apply_scale(root, scale):
-    """Points (the window's own fonts) follow tk scaling; Tk's named fonts given in pixels (negative sizes) are scaled
-    here as well."""
-    if scale == 1.0:
-        return
-    from tkinter import font as tkfont
-    root.tk.call('tk', 'scaling', root.winfo_fpixels('1i') / 72 * scale)
-    for name in tkfont.names(root):
-        f = tkfont.nametofont(name, root=root)
-        size = f.cget('size')
-        if size < 0:
-            f.configure(size=round(size * scale))
+TEXT_SIZES = (100, 125, 150, 175, 200, 250, 300)   # FE3H: the text size picker, percent
+
+
+def settings_file():
+    """FE3H: where the window keeps the player's text size (the AppImage's own folder is read-only)."""
+    base = os.environ.get('APPDATA') if os.name == 'nt' else os.environ.get('XDG_CONFIG_HOME')
+    return Path(base or Path.home() / '.config') / 'fe3h-setup' / 'settings.json'
+
+
+def load_settings():
+    try:
+        return json.loads(settings_file().read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(data):
+    try:
+        settings_file().parent.mkdir(parents=True, exist_ok=True)
+        settings_file().write_text(json.dumps(data), encoding='utf-8')
+    except OSError:
+        pass   # the size then holds for this run only
 
 
 class App:
@@ -105,8 +116,23 @@ class App:
             self.icon = tk.PhotoImage(file=str(png))
             root.iconphoto(True, self.icon)
         root.protocol('WM_DELETE_WINDOW', self.on_close)
+        # FE3H: every font is a named one with a base size, so the text size picker can scale all of them live
+        family = tkfont.nametofont('TkDefaultFont', root=root).actual('family')
+        self.fonts = {'title': tkfont.Font(root, family=family, size=15, weight='bold'),
+                      'header': tkfont.Font(root, family=family, size=11, weight='bold'),
+                      'step': tkfont.Font(root, family=family, size=10),
+                      'step_bold': tkfont.Font(root, family=family, size=10, weight='bold'),
+                      'log': tkfont.Font(root, family=tkfont.nametofont('TkFixedFont', root=root).actual('family'),
+                                         size=9)}
+        self.font_base = [(f, f.cget('size')) for f in self.fonts.values()]   # Font objects are not hashable
+        for name in tkfont.names(root):
+            if name.startswith('Tk'):
+                f = tkfont.nametofont(name, root=root)
+                self.font_base.append((f, f.cget('size')))
+        self.wrap_base = {}   # widget path -> wraplength at 100 %
+        self.text_scale = 1.0
         style = ttk.Style(root)
-        style.configure('Title.TLabel', font=('Segoe UI', 15, 'bold'))
+        style.configure('Title.TLabel', font=self.fonts['title'])
         style.configure('Notice.TLabel', background='#fff3cd', foreground='#664d03', padding=8)
         style.configure('Err.TLabel', foreground='#c01c28')
         style.configure('Version.TLabel', foreground='#808080')
@@ -124,12 +150,52 @@ class App:
         for code in UI_LANGUAGES:
             ttk.Radiobutton(sw, text=code.upper(), value=code, variable=self.ui_var, style='Toolbutton',
                             command=self.switch_language).pack(side='left', padx=1)
+        self.size_var = tk.StringVar()   # FE3H: text size picker
+        size_box = ttk.Combobox(sw, textvariable=self.size_var, state='readonly', width=5,
+                                values=[f'{p} %' for p in TEXT_SIZES])
+        size_box.pack(side='right', padx=(12, 0))
+        size_box.bind('<<ComboboxSelected>>', lambda _e: self.pick_text_size())
+        self.label(sw, 'ui.text_size').pack(side='right', padx=(16, 0))
         self.body = ttk.Frame(root, padding=PAD)
         self.body.pack(fill='both', expand=True)
         self.frames = {'form': self.build_form(), 'run': self.build_run(), 'finish': self.build_finish()}
         self.vars['lang'].set(self.lang_label(self.lang_code))
         self.vars['dest'].trace_add('write', lambda *_: self.refresh_form())
+        saved = load_settings().get('text_size')
+        self.set_text_scale(saved / 100 if isinstance(saved, (int, float)) and 50 <= saved <= 400
+                            else screen_scale(root))
         self.show('form')
+
+    # ---- text size (FE3H) -----------------------------------------------------------------------------------------
+
+    def set_text_scale(self, scale):
+        """Every font at its base size times scale, and every wrapping label's width with it."""
+        self.text_scale = scale
+        for f, base in self.font_base:
+            f.configure(size=round(base * scale) or (1 if base > 0 else -1))
+        stack = [self.root]
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            try:
+                wrap = int(str(w.cget('wraplength')) or 0)
+            except (tk.TclError, ValueError):
+                continue
+            if wrap:
+                base = self.wrap_base.setdefault(str(w), wrap)
+                w.configure(wraplength=round(base * scale))
+        pct = round(scale * 100)
+        self.size_var.set(f'{pct} %')
+        self.fitted = None
+        self.fit()
+        self.root.geometry('{}x{}'.format(*self.fitted))   # a smaller size shrinks the window too
+
+    def pick_text_size(self):
+        pct = int(self.size_var.get().split()[0])
+        self.set_text_scale(pct / 100)
+        settings = load_settings()
+        settings['text_size'] = pct
+        save_settings(settings)
 
     # ---- text -----------------------------------------------------------------------------------------------------
 
@@ -260,7 +326,7 @@ class App:
         self.cancel_button.pack(side='right')
         self.log_toggle = self.button(bar, 'ui.show_log', self.toggle_log)
         self.log_toggle.pack(side='left')
-        self.run_header = ttk.Label(f, font=('Segoe UI', 11, 'bold'))
+        self.run_header = ttk.Label(f, font=self.fonts['header'])
         self.run_header.pack(anchor='w')
         self.step_rows = {}
         self.steps_box = ttk.Frame(f)
@@ -274,7 +340,7 @@ class App:
         self.warn_label = ttk.Label(f, wraplength=620, justify='left', foreground='#9a6700')
         self.warn_label.pack(anchor='w')
         self.log_frame = ttk.Frame(f)
-        self.log = tk.Text(self.log_frame, height=10, wrap='word', state='disabled', font=('Consolas', 9))
+        self.log = tk.Text(self.log_frame, height=10, wrap='word', state='disabled', font=self.fonts['log'])
         scroll = ttk.Scrollbar(self.log_frame, command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
@@ -424,7 +490,7 @@ class App:
             glyph.configure(text=GLYPH[state], foreground=COLOR[state])
             name.configure(text=self.cat('step.' + s) + (f'  ({self.cat("ui.state_" + state)})'
                                                           if state in (SKIPPED, FAILED) else ''),
-                           font=('Segoe UI', 10, 'bold') if state == RUNNING else ('Segoe UI', 10))
+                           font=self.fonts['step_bold'] if state == RUNNING else self.fonts['step'])
         mode = m.mode or 'install'
         self.run_header.configure(text=self.cat('ui.running_' + mode if mode in ('install', 'resume', 'update')
                                                 else 'ui.running_install'))
@@ -738,7 +804,6 @@ def main(argv=None):
         return selftest(layout, args.shots)
     fix_tcl_paths()
     root = tk.Tk()
-    apply_scale(root, screen_scale(root))
     app = App(root, args.lang or windows_ui_language(), layout)
     if args.dest:
         app.vars['dest'].set(os.path.normpath(str(args.dest)))
