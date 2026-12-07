@@ -4,7 +4,7 @@
 # '#' and ';' start a comment; [sections] only group lines (runtime/cfg.c).
 
 [frame rate]
-# Frame rate: 30 (the game's own) or 60 (lifts the game's present interval lock; experimental). Changes live.
+# Frame rate: 30 (the game's own), 60 (lifts the game's present interval lock) or 120 (experimental). Changes live.
 # fps_limit = 30
 
 [display]

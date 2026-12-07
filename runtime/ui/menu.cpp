@@ -568,8 +568,8 @@ static void tab_game(float scale) {
     // 30 or 60 fps: nvn_api_obj.c effective_interval. TotK's real-time step and high fps fixes (frame_rate.c) are not
     // in this port (game_patch_stubs.c), so their rows are gone.
     opt_begin("##game", scale);
-    static const UiTextId fps[] = {UI_MENU_FPS_30, UI_MENU_FPS_60};
-    opt_choice("FE3H_FPS_LIMIT", UI_MENU_FPS_LIMIT, fps, 2, UI_MENU_FPS_LIMIT_DESC);
+    static const UiTextId fps[] = {UI_MENU_FPS_30, UI_MENU_FPS_60, UI_MENU_FPS_120};
+    opt_choice("FE3H_FPS_LIMIT", UI_MENU_FPS_LIMIT, fps, 3, UI_MENU_FPS_LIMIT_DESC);
     row_game_lang();
     static const UiTextId mode[] = {UI_MENU_MODE_DOCKED, UI_MENU_MODE_HANDHELD};
     opt_choice("FE3H_OPERATION_MODE", UI_MENU_OPERATION_MODE, mode, 2, UI_MENU_OPERATION_MODE_DESC);

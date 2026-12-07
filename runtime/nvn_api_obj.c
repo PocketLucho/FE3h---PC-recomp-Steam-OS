@@ -712,6 +712,10 @@ NVN_API(nvnWindowSetCrop) {
 #define VSYNC_HZ 60ull
 static uint64_t present_period(const win_t *o) {
     if (frame_step_realtime()) return frame_step_cap_ns();
+    // FE3H_FPS_LIMIT above 60 (experimental): presents paced at that rate while the vsync thread, which the game may
+    // count as time, stays at 60 Hz
+    int limit = cfg_int("FE3H_FPS_LIMIT");
+    if (limit > (int)VSYNC_HZ && o->interval == 1) return 1000000000ull / (uint64_t)limit;
     return (o->interval > 0 ? (uint64_t)o->interval : 1ull) * 1000000000ull / VSYNC_HZ;
 }
 

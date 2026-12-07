@@ -77,8 +77,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS_DESC] = "Sharpening after FSR scaling; 0 turns it off.",
 
     [UI_MENU_FPS_LIMIT] = "Frame rate limit",
-    [UI_MENU_FPS_LIMIT_DESC] = "30 is the game's own rate. 60 lifts its frame lock; the game keeps its speed, but "
-                               "60 is experimental and needs a faster GPU in big battles.",
+    [UI_MENU_FPS_LIMIT_DESC] = "30 is the game's own rate. 60 lifts its frame lock and keeps the game's speed. 120 is "
+                               "experimental and needs a 120 Hz screen and a fast GPU.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     // the monitor's refresh rate; printf format with the rate in Hz when it is known
@@ -319,8 +319,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS_DESC] = "Повышение резкости после масштабирования FSR; 0 выключает его.",
 
     [UI_MENU_FPS_LIMIT] = "Ограничение частоты кадров",
-    [UI_MENU_FPS_LIMIT_DESC] = "30 — родная частота игры. 60 снимает ограничение кадров; скорость игры не меняется, "
-                               "но режим экспериментальный и в больших битвах требует более мощной видеокарты.",
+    [UI_MENU_FPS_LIMIT_DESC] = "30 — родная частота игры. 60 снимает ограничение кадров, скорость игры не меняется. "
+                               "120 — экспериментальный режим, нужны экран 120 Гц и мощная видеокарта.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     [UI_MENU_FPS_DISPLAY] = "Как у монитора", [UI_MENU_FPS_DISPLAY_HZ] = "Как у монитора (%.0f Гц)",
@@ -567,8 +567,8 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS_DESC] = "Enfoque después del escalado FSR; 0 lo desactiva.",
 
     [UI_MENU_FPS_LIMIT] = "Límite de fotogramas",
-    [UI_MENU_FPS_LIMIT_DESC] = "30 es la frecuencia original del juego. 60 quita su límite de fotogramas; el juego "
-                               "mantiene su velocidad, pero es experimental y en batallas grandes pide una GPU más potente.",
+    [UI_MENU_FPS_LIMIT_DESC] = "30 es la frecuencia original del juego. 60 quita su límite de fotogramas y el juego "
+                               "mantiene su velocidad. 120 es experimental y pide una pantalla de 120 Hz y una GPU potente.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS", [UI_MENU_FPS_60] = "60 FPS",
     [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     [UI_MENU_FPS_DISPLAY] = "Frecuencia del monitor", [UI_MENU_FPS_DISPLAY_HZ] = "Frecuencia del monitor (%.0f Hz)",
