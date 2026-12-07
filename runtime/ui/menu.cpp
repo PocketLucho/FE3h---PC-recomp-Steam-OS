@@ -523,26 +523,6 @@ static void row_game_lang(void) {
     opt_choice_list("FE3H_LANG", UI_MENU_GAME_LANG, vals, names, N, UI_MENU_GAME_LANG_DESC, cur);
 }
 
-// The frame limit (frame_rate.c): unset, the older fps60 = 0 still means 30. The monitor choice shows the rate it gives.
-static void row_fps_limit() {
-    // 40 and 45: the Steam Deck's screen runs at 40 to 60 Hz (the OLED to 90); 40 divides 40 and 120 Hz evenly
-    static const char *const vals[] = {"30", "40", "45", "60", "90", "120", "144", "display"};
-    static const UiTextId ids[] = {UI_MENU_FPS_30, UI_MENU_FPS_40,  UI_MENU_FPS_45,  UI_MENU_FPS_60,
-                                   UI_MENU_FPS_90, UI_MENU_FPS_120, UI_MENU_FPS_144, UI_MENU_FPS_DISPLAY};
-    enum { N = sizeof vals / sizeof *vals };
-    const char *names[N];
-    for (int i = 0; i < N; i++) names[i] = menu_text(ids[i]);
-    static char display[64];
-    double hz = gfx_window_refresh_hz();
-    if (hz > 0) {
-        snprintf(display, sizeof display, menu_text(UI_MENU_FPS_DISPLAY_HZ), hz);
-        names[N - 1] = display;
-    }
-    const char *set = cfg_get("FE3H_FPS_LIMIT"), *old = cfg_get("FE3H_FPS60");
-    int cur = (!set || !*set) && old && !strcmp(old, "0") ? 0 : -1;
-    opt_choice_list("FE3H_FPS_LIMIT", UI_MENU_FPS_LIMIT, vals, names, N, UI_MENU_FPS_LIMIT_DESC, cur);
-}
-
 // The menu's name of a FE3H_VK_PRESENT mode (gfx_window_present_mode); NULL for another.
 static const char *present_name(const char *mode) {
     static const struct { const char *mode; UiTextId name; } names[] = {
@@ -585,11 +565,9 @@ static void tab_screen(float scale) {
 }
 
 static void tab_game(float scale) {
+    // No frame rate rows: the frame limit, real-time step and high fps fixes were TotK's frame_rate.c, which this port
+    // does not have (game_patch_stubs.c). FE3H's logic is tied to its 30 fps frame, so the rows changed nothing.
     opt_begin("##game", scale);
-    row_fps_limit();
-    opt_toggle("FE3H_REALTIME", UI_MENU_REALTIME, UI_MENU_REALTIME_DESC);
-    opt_toggle("FE3H_CLOTH_REALTIME", UI_MENU_CLOTH_REALTIME, UI_MENU_CLOTH_REALTIME_DESC);
-    opt_toggle("FE3H_HIGHFPS_FIX", UI_MENU_HIGHFPS_FIX, UI_MENU_HIGHFPS_FIX_DESC);
     row_game_lang();
     static const UiTextId mode[] = {UI_MENU_MODE_DOCKED, UI_MENU_MODE_HANDHELD};
     opt_choice("FE3H_OPERATION_MODE", UI_MENU_OPERATION_MODE, mode, 2, UI_MENU_OPERATION_MODE_DESC);

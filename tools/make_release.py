@@ -119,6 +119,8 @@ def fetch(name):
     path = DL / Path(url.split('?')[0]).name.replace('%7E', '~')
     if name == 'libvpx-src':
         path = DL / 'libvpx-1.17.0.tar.gz'
+    if path.is_file() and sha256_file(path) != want:
+        path.unlink()   # a cached file from an older pin with the same name: fetch the pinned one again
     if not path.is_file():
         print(f'download {url}')
         with urllib.request.urlopen(url) as r, open(path, 'wb') as f:
