@@ -73,6 +73,10 @@ PINS = {
     # Tagged releases, not the "continuous" tag, whose files are replaced on every upstream push and broke the pin.
     'appimagetool': ('https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage',
                      'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0'),
+    'tcl-src': ('https://downloads.sourceforge.net/project/tcl/Tcl/9.0.4/tcl9.0.4-src.tar.gz',
+                'd0aed49230bc02a65c1e0229e65f34590a4b037ec40d546f32573b467f7551ea'),
+    'tk-src': ('https://downloads.sourceforge.net/project/tcl/Tcl/9.0.4/tk9.0.4-src.tar.gz',
+               'd7a146d2917eb8b5cc95276dbf0e3d03c7464d2b19c1675357857c989301dbb4'),
     'appimage-runtime': ('https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64',
                          '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d'),
 }
@@ -325,6 +329,58 @@ def build_python(out):
     print(check.stdout.strip())
 
 
+TK_VERSION = '9.0.4'   # the Tk of the pinned python-build-standalone release (its lib/tk9.0/pkgIndex.tcl)
+
+
+def build_tk_xft(out, llvm, sysroot):
+    """Replace the Python release's libtcl9tk9.0.so with the same Tk built with Xft against the sniper sysroot.
+    python-build-standalone builds Tk without Xft (its issue 740), so Tk draws with X core fonts; under XWayland
+    (SteamOS desktop) that is one small bitmap font whatever size is asked, and the setup window's text size picker
+    changes nothing. The Xft build draws with fontconfig fonts at any size and needs the host's libXft, fontconfig and
+    freetype, which every desktop has. Tk keeps the release's own lib/tk9.0 scripts (same version, no zipfs). A failed
+    build keeps the release's Tk and says so."""
+    work = WORK / 'tk-xft'
+    tcl, tk = work / f'tcl{TK_VERSION}' / 'unix', work / f'tk{TK_VERSION}' / 'unix'
+    lib = tk / 'libtcl9tk9.0.so'
+    try:
+        if not lib.is_file():
+            shutil.rmtree(work, ignore_errors=True)
+            work.mkdir(parents=True)
+            for name in ('tcl-src', 'tk-src'):
+                run(['tar', '-xf', mr.fetch(name), '-C', work])
+            # Tk's configure asks xft-config for the flags: this one answers for the sysroot's Xft
+            shim = work / 'shim'
+            shim.mkdir()
+            (shim / 'xft-config').write_text(
+                '#!/bin/sh\ncase "$1" in\n'
+                f'  --cflags) echo "-I{sysroot}/usr/include/freetype2" ;;\n'
+                '  --libs) echo "-lXft -lfontconfig -lfreetype" ;;\n  *) exit 1 ;;\nesac\n', encoding='utf-8')
+            (shim / 'xft-config').chmod(0o755)
+            env = dict(os.environ, CC=sysroot_cc(llvm, sysroot), CFLAGS='-O2',
+                       PATH=os.pathsep.join([str(shim), os.environ.get('PATH', '')]))
+            jobs = str(os.cpu_count() or 4)
+            run(['sh', './configure', '--disable-zipfs'], cwd=tcl, env=env, stdout=subprocess.DEVNULL)
+            run(['make', '-j', jobs, 'binaries'], cwd=tcl, env=env, stdout=subprocess.DEVNULL)
+            run(['sh', './configure', f'--with-tcl={tcl}', '--disable-zipfs', '--enable-xft', '--disable-xss',
+                 f'--x-includes={sysroot}/usr/include', f'--x-libraries={sysroot}/usr/lib/x86_64-linux-gnu'],
+                cwd=tk, env=env, stdout=subprocess.DEVNULL)
+            run(['make', '-j', jobs, 'binaries'], cwd=tk, env=env, stdout=subprocess.DEVNULL)
+        needed = subprocess.run(['readelf', '-d', str(lib)], capture_output=True, text=True).stdout
+        if 'libXft' not in needed:
+            raise RuntimeError(f'{lib} does not link libXft (configure found no Xft)')
+    except (subprocess.CalledProcessError, RuntimeError, OSError) as e:
+        print(f'WARNING: Tk with Xft not built ({e}); the setup window keeps X core fonts (small text on XWayland)')
+        return
+    dst = out / 'python' / 'lib' / 'libtcl9tk9.0.so'
+    dst.unlink()
+    shutil.copy2(lib, dst)
+    subprocess.run([str(out / 'llvm' / 'bin' / 'llvm-strip'), '--strip-unneeded', str(dst)], check=True)
+    (out / 'licenses').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(work / f'tk{TK_VERSION}' / 'license.terms', out / 'licenses' / 'tk-license.terms.txt')
+    libs = re.findall(r'\[(lib(?:Xft|fontconfig|freetype)[^\]]*)\]', needed)
+    print(f'tk: Xft build in place ({", ".join(libs)})')
+
+
 # ---- licences, AppImage entry ------------------------------------------------------------------------------------------
 
 def collect_licenses(out, sysroot):
@@ -454,6 +510,10 @@ def check_bundle(out):
     if r.returncode:
         sys.exit(f'bundle check: window selftest exit {r.returncode}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}')
     print('bundle check: the window built every screen in both languages and closed')
+    r = subprocess.run([str(py), '-c', 'import tkinter; r = tkinter.Tk(); '
+                        'print(r.tk.call("::tk::pkgconfig", "get", "fontsystem"))'],
+                       cwd='/', env=env, capture_output=True, text=True, timeout=60)
+    print(f'bundle check: Tk font system {r.stdout.strip() or "unknown"}')
 
 
 def prove(out):
@@ -501,6 +561,8 @@ def main():
     ap.add_argument('--prove', action='store_true', help='only run the compile-and-probe check on an existing folder')
     args = ap.parse_args()
     out = args.out.resolve()
+    if args.appimage and not shutil.which('file'):   # appimagetool calls it; check before the long build, not after
+        sys.exit('appimagetool needs the `file` command: install it first (sudo apt install file)')
     if args.prove:
         prove(out)
         return
@@ -514,6 +576,7 @@ def main():
     rtlib = runtime_lib(out, llvm, sysroot)
     build_sysroot(out, sysroot, used_sysroot_files(out, llvm, sysroot, rtlib))
     build_python(out)
+    build_tk_xft(out, llvm, sysroot)
     mr.build_sources(out)
     collect_licenses(out, sysroot)
     build_entry(out)
