@@ -77,7 +77,8 @@ typedef struct { uint32_t magic; volatile uint32_t *val; } ev_t;                
 typedef struct { NVNdevice *dev; void *native; int32_t ntex, interval, active; NVNtexture *tex[4]; } win_builder_t;
 FITS(win_builder_t, NVNwindowBuilder);
 // avail[i]: time at which swapchain image i can be acquired again (ns, monotonic clock) = its display time + one present period; pace: target time of this window's present pacer
-typedef struct { uint32_t magic; void *native; int32_t ntex, interval, next, active, crop[4]; NVNtexture *tex[4]; uint64_t presents, avail[4], pace, ticket[4]; } win_t;   // ticket[i]: ticket of the most recent present of image i
+typedef struct { uint32_t magic; void *native; int32_t ntex, interval, next, active, crop[4]; NVNtexture *tex[4]; uint64_t presents, avail[4], pace, ticket[4]; int32_t req_interval; } win_t;   // ticket[i]: ticket of the most recent present of image i; req_interval: the interval the game asked for (interval is the one in use, nvn_api_obj.c effective_interval)
+_Static_assert(sizeof(win_t) <= 384, "win_t lives in the guest's NVNwindow, 384 bytes");
 FITS(win_t, NVNwindow);
 
 // Command records live in host memory; finished copies are owned by guest control memory.

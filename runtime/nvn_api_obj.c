@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "gfx.h"
 #include "host.h"
 #include "nvn_api.h"
@@ -664,8 +665,8 @@ NVN_API(nvnWindowInitialize) {
     o->magic = NVN_WIN_MAGIC;
     o->native = s->native;
     o->ntex = s->ntex;
-    o->interval = s->interval;
-    o->active = s->active ? s->active : s->ntex;
+    o->interval = o->req_interval = s->interval;
+    o->active =s->active ? s->active : s->ntex;
     if (o->ntex < 2 || o->ntex > 4 || o->active < 2 || o->active > o->ntex) {
         rt_log("nvn: WindowInitialize with %d textures, %d active", o->ntex, o->active);
         ret_x(c, 0);
@@ -680,11 +681,20 @@ NVN_API(nvnWindowInitialize) {
 }
 // void nvnWindowFinalize(NVNwindow *w): nothing to release (MNG lists it in g_nops) beyond the window list entry
 NVN_API(nvnWindowFinalize) { window_track(arg_p(c, 0), 0); }
+// FE3H_FPS_LIMIT = 60: the game asks for interval 2 (30 fps) and its logic follows the time that passes, so keeping
+// the window at interval 1 is the whole 60 fps unlock (masagrator's FE3H 60 FPS patch blocks this call the same way).
+// Read on every present, so the menu switches it live; GetPresentInterval returns the interval in use, as on the
+// patched game.
+static int effective_interval(const win_t *o) {
+    return cfg_int("FE3H_FPS_LIMIT") >= 60 ? 1 : o->req_interval;
+}
+
 NVN_API(nvnWindowSetPresentInterval) {
     win_t *o = WN(c);
     int v = (int)arg_x(c, 1);
-    if (o->interval != v) NVN_LOG("present interval %d -> %d", o->interval, v);
-    o->interval = v;
+    if (o->req_interval != v) NVN_LOG("present interval %d -> %d", o->req_interval, v);
+    o->req_interval = v;
+    o->interval = effective_interval(o);
 }
 // void nvnWindowSetCrop(NVNwindow *w, int x, int y, int w, int h)
 NVN_API(nvnWindowSetCrop) {
@@ -764,6 +774,7 @@ NVN_API(nvnQueuePresentTexture) {
         rt_fatal("nvn: QueuePresentTexture of image %d on window %p", idx, (void *)o);
     o->presents++;
     const tex_t *t = (const tex_t *)o->tex[idx];
+    o->interval = effective_interval(o);   // the frame rate setting is live
     uint64_t period = present_period(o), now = kern_now_ns();
     uint64_t slot = now + pace(&o->pace, now, period);
     gfx_backend()->present(t, o->crop, slot);

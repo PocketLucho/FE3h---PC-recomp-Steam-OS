@@ -1,13 +1,16 @@
 # fe3h.ini: settings for fe3h.exe. Copy this file to fe3h.ini next to fe3h.exe and remove the '#' of a line to change it.
 # Each line shows the default; on a Steam Deck the device profile ([display]) changes a few of them. A FE3H_*
-# environment variable of the same name (FE3H_FULLSCREEN for fullscreen) overrides the file. Keys are case-insensitive;
-# '#' and ';' start a comment; [sections] only group lines (runtime/cfg.c). The game runs at its own 30 fps: its logic
-# is tied to the frame, and no frame rate patch exists for it yet.
+# environment variable of the same name (FE3H_FPS_LIMIT for fps_limit) overrides the file. Keys are case-insensitive;
+# '#' and ';' start a comment; [sections] only group lines (runtime/cfg.c).
+
+[frame rate]
+# Frame rate: 30 (the game's own) or 60 (lifts the game's present interval lock; experimental). Changes live.
+# fps_limit = 30
 
 [display]
 # Device profile: auto (the Steam Deck when this is one), desktop or deck. On a Steam Deck the keys this file does not
 # set default to fullscreen = 1, window_size = 1280x800, output_res = 1280x800, render_scale = game, vk_present = fifo
-# (starting points, not measured yet). Read at start.
+# and fps_limit = 30 (starting points, not measured yet). Read at start.
 # device_profile = auto
 # Full screen (1) or a window (0).
 # fullscreen = 0
