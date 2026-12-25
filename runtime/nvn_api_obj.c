@@ -66,6 +66,12 @@ NVN_API(nvnTexturePoolFinalize) { (void)c; }
 NVN_API(nvnTexturePoolRegisterTexture) {
     gfx_backend()->texture_register(nvn_tpool_slot(arg_p(c, 0), (int)arg_x(c, 1)), arg_p(c, 2), arg_p(c, 3));
 }
+// void nvnTexturePoolRegisterImage(const NVNtexturePool *tp, int id, const NVNtexture *t, const NVNtextureView *v):
+// images share the pool and its ids with textures, and the replay resolves both kinds of handle through the same slot
+NVN_API(nvnTexturePoolRegisterImage) {
+    if (!arg_p(c, 2)) { rt_log("nvn: RegisterImage id %d without a texture", (int)arg_x(c, 1)); return; }
+    gfx_backend()->texture_register(nvn_tpool_slot(arg_p(c, 0), (int)arg_x(c, 1)), arg_p(c, 2), arg_p(c, 3));
+}
 // NVNboolean nvnSamplerPoolInitialize(NVNsamplerPool *sp, const NVNmemoryPool *p, ptrdiff_t offset, int n)
 NVN_API(nvnSamplerPoolInitialize) {
     *(dpool_t *)arg_p(c, 0) = (dpool_t){arg_p(c, 1), (int64_t)arg_x(c, 2), (int32_t)arg_x(c, 3)};

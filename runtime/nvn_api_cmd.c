@@ -11,8 +11,8 @@
 // the same command memory to several command buffers recording at once (budgeted for real NVN encodings), and our
 // records are larger. The game's command and control memory is accounted only. EndRecording copies the finished
 // recording into host memory; the handle is that copy (a flat OP_BEGIN ... OP_END sequence) and lives until the game
-// adds the same control memory again. CallCommands and CopyCommands inline the called recording, so copies hold no
-// OP_CALL or OP_JUMP.
+// adds the same control memory again or stops submitting it (retire_idle_copies). CallCommands and CopyCommands inline
+// the called recording, so copies hold no OP_CALL or OP_JUMP.
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -306,6 +306,40 @@ static void release_copies(uintptr_t lo, uintptr_t hi) {
         }
     }
     plat_mutex_unlock(&copy_lock);
+}
+
+// FE3H's control memory only moves forward, so release_copies never meets most recordings again and their copies pile up
+// until an allocation fails. This sweep retires the copies whose last submission is COPY_IDLE_SUBMITS old. It assumes the
+// game does not submit or call a recording again after that long; copy_touch stops with a message if it does. Copies
+// that were never submitted stay. copy_lock held.
+#define COPY_IDLE_SUBMITS 18000   // about 4 minutes at 30 fps and 2 at 60, at 2.5 submissions a frame
+#define COPY_SWEEP_EVERY 256      // submissions between sweeps; a power of two
+static void retire_idle_copies(uint64_t now) {
+    if (now <= COPY_IDLE_SUBMITS) return;
+    uint64_t cut = now - COPY_IDLE_SUBMITS, replayed = gfx_replayed_submits();
+    if (nzombies) zombie_sweep(replayed);
+    for (uint32_t i = 0; i < copy_pages.cap;) {
+        copy_bucket *b = copy_pages.vals[i];
+        if (!b) { i++; continue; }
+        for (uint32_t j = 0; j < b->n;) {
+            copy_prefix *pf = (copy_prefix *)b->v[j].copy - 1;
+            if (!pf->used_at || pf->used_at >= cut) { j++; continue; }
+            uint64_t handle = (uintptr_t)b->v[j].copy;
+            nvn_hm_del(&copy_live, &handle);
+            ncopies--;
+            copy_bytes -= pf->bytes;
+            pf->magic = 0;
+            if (pf->used_at > replayed) zombie_add(pf);   // a queued submission still reads it
+            else free(pf);
+            b->v[j] = b->v[--b->n];
+        }
+        if (b->n) { i++; continue; }
+        uintptr_t page;
+        memcpy(&page, copy_pages.keys + (size_t)i * copy_pages.klen, sizeof page);
+        nvn_hm_del(&copy_pages, &page);   // may shift a later bucket into slot i: look at i again
+        free(b->v);
+        free(b);
+    }
 }
 
 // ---------- CommandBuffer: object and memory
@@ -674,8 +708,8 @@ static void bind_one_handle(const Cpu *c, uint32_t op, size_t hw_bytes) {   // (
     bind_handles(cmd_of(c), op, (int)arg_x(c, 1), (int)arg_x(c, 2), 1, &v, 0, hw_bytes);
 }
 // Combined texture handles share the texture slots with separate textures (sampler id in bits 20 and up). Images
-// (writable textures): handle = texture pool index; the game does not call RegisterImage, images and textures share
-// their registration.
+// (writable textures): handle = texture pool index; images and textures share their registration
+// (nvnTexturePoolRegisterImage).
 NVN_API(nvnCommandBufferBindTexture) { bind_one_handle(c, OP_BIND_TEX, 0); }
 NVN_API(nvnCommandBufferBindTextures) { bind_handle_array(c, OP_BIND_TEX, 0, 0); }
 NVN_API(nvnCommandBufferBindImage) { bind_one_handle(c, OP_BIND_IMG, 24); }
@@ -915,6 +949,11 @@ void nvn_submit_prepare(const uint64_t *handles, int n) {
     uint64_t now = __atomic_add_fetch(&nsubmits, 1, __ATOMIC_RELAXED);
     for (int i = 0; i < n; i++) copy_touch(handles[i], now, "QueueSubmitCommands");
     for (int i = 0; i < n; i++) resolve_deferred((const uint8_t *)(uintptr_t)handles[i], 0);
+    if (!(now & (COPY_SWEEP_EVERY - 1))) {
+        plat_mutex_lock(&copy_lock);
+        retire_idle_copies(now);
+        plat_mutex_unlock(&copy_lock);
+    }
 }
 
 // Asynchronous replay. A copy a queued submission still reads keeps that submission's deferred binds: when it holds

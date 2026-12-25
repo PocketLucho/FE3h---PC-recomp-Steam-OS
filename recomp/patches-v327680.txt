@@ -7,3 +7,12 @@
 # value (x19). The same site as patches-v262144.txt main+0x989284, found by its surrounding code.
 set ready_probe FE3H_READY_PROBE 0
 site ready_probe main 9c4334 94001873 9460872f   # bl main+0x9ca500 -> page+0xff0
+
+# Battle-map warp tiles, on unless FE3H_WARP_FIX=0. After a warp is confirmed the phase function main+0x18ddf0 asks
+# main+0x45c630 whether a presentation task is still busy, and on the port that answer can stay "busy" for ever, so the
+# unit never arrives. Reported, with this remedy, in jaigner-hub/fe3h-pc-recomp pull request 4; why the task never ends
+# is not known. The site is the test of the answer: a task handle whose low half is -1 (*(u32 *)*(x20 + 0x10)) counts as
+# finished, every other handle keeps the game's own answer. x8 is dead here on both paths.
+set warp_wait FE3H_WARP_FIX 1
+# tst w0, #0xff -> ldr x8, [x20, #0x10]; ldr w8, [x8]; mvn w8, w8; neg x8, x8; and x8, x0, x8, asr #63; tst w8, #0xff
+site warp_wait main 18de3c 72001c1f f9400a88 b9400108 2a2803e8 cb0803e8 8a88fc08 72001d1f
